@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- okidoki-real-v9.1 -->
+<!-- okidoki-real-v10-music-leave -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -220,6 +220,23 @@
     border-radius: 12px;
     font-size: 14px;
     border: 1px solid #FFD6DC;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+  }
+  .btn-danger-solid {
+    background: #E53E3E;
+    color: #fff;
+    font-weight: 700;
+    padding: 12px 16px;
+    border-radius: 12px;
+    font-size: 14.5px;
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
   }
 
   .btn-sm {
@@ -452,7 +469,7 @@
   }
   .friend-row:last-child { border-bottom: none; }
   .friend-info { flex: 1; min-width: 0; }
-  .friend-name { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+  .friend-name { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .friend-sub { font-size: 12.5px; color: var(--text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
   .pill {
     display: inline-block;
@@ -466,6 +483,82 @@
   .pill.blue { background: var(--accent-blue-soft); color: var(--accent-blue); }
   .pill.pink { background: #FFEAF0; color: var(--accent-pink); }
   .pill.gray { background: #F1ECE4; color: var(--text-sub); }
+  .pill.music {
+    background: #F3EEFF;
+    color: #6B46C1;
+    max-width: 140px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+  }
+
+  /* Profile Music Card */
+  .music-card {
+    background: linear-gradient(135deg, #F6F1FF 0%, #FFF8F0 100%);
+    border: 1.5px solid #E3D5FF;
+    border-radius: 16px;
+    padding: 12px 13px;
+    margin-bottom: 12px;
+  }
+  .music-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .music-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+  }
+  .music-disc {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: #7C5CFC;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+  .music-disc.playing {
+    animation: spinDisc 3s linear infinite;
+  }
+  @keyframes spinDisc {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  .music-title-text {
+    font-size: 13.5px;
+    font-weight: 800;
+    color: #44337A;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .music-sub-text {
+    font-size: 11px;
+    color: #6B46C1;
+  }
+  .yt-embed-wrap {
+    margin-top: 10px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #000;
+    aspect-ratio: 16 / 9;
+    width: 100%;
+  }
+  .yt-embed-wrap iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+  }
 
   /* Chat List */
   .chat-row {
@@ -851,6 +944,15 @@
     color: #9A5512;
     margin-bottom: 12px;
   }
+  .danger-banner {
+    background: #FFF5F5;
+    border: 1px solid #FED7D7;
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 12.5px;
+    color: #9B2C2C;
+    margin-bottom: 12px;
+  }
 </style>
 </head>
 <body>
@@ -938,6 +1040,14 @@
         <div class="field-group">
           <label class="field-label">선물 쇼핑몰 링크 (선택)</label>
           <input id="reg-gift-url" type="url" placeholder="https://...">
+        </div>
+        <div class="field-group">
+          <label class="field-label">🎵 프로필 음악 제목 (선택)</label>
+          <input id="reg-music-title" type="text" placeholder="예: 아이유 - 밤편지">
+        </div>
+        <div class="field-group">
+          <label class="field-label">🔗 프로필 음악 유튜브 링크 (선택)</label>
+          <input id="reg-music-url" type="url" placeholder="https://youtu.be/... 또는 유튜브 링크">
         </div>
         <div class="field-group">
           <label class="field-label">나만의 4자리 비밀번호 (PIN) *</label>
@@ -1052,6 +1162,14 @@
   var vcCamOn = true;
   var vcFacing = 'user';
   var isComposing = false;
+
+  // Extract YouTube Video ID from standard, mobile, music, shorts, youtu.be URLs
+  function extractYouTubeId(url) {
+    if (!url) return '';
+    var s = String(url).trim();
+    var m = s.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|music\.youtube\.com\/watch\?(?:.*&)?v=)([a-zA-Z0-9_-]{11})/);
+    return m ? m[1] : '';
+  }
 
   // Usagi & Hachiware Style Inline SVG
   function getAppIconSvg(size) {
@@ -1250,7 +1368,7 @@
     t.textContent = msg;
     t.classList.add('show');
     clearTimeout(t._timer);
-    t._timer = setTimeout(function() { t.classList.remove('show'); }, 2200);
+    t._timer = setTimeout(function() { t.classList.remove('show'); }, 2400);
   }
 
   function escHtml(str) {
@@ -1286,7 +1404,6 @@
     return Math.round((target - today) / 86400000);
   }
 
-  // Clean real-use state (no sample/fictional members or data)
   function createDefaultState() {
     return {
       currentUserId: null,
@@ -1334,8 +1451,51 @@
     return state.members.find(function(m) { return m.id === id; }) || null;
   }
 
+  function getMemberDisplayName(id) {
+    var m = getMember(id);
+    return m ? m.name : '(탈퇴한 가족)';
+  }
+
   function getCurrentUser() {
     return getMember(state.currentUserId);
+  }
+
+  // Remove member (Self-withdrawal or Admin kick) - keeps past messages/photos as "(탈퇴한 가족)"
+  function removeMemberById(targetId, isSelf) {
+    var target = getMember(targetId);
+    if (!target) return null;
+    var wasAdmin = target.role === 'admin';
+    var targetName = target.name;
+
+    state.members = state.members.filter(function(m) { return m.id !== targetId; });
+
+    state.chats.forEach(function(c) {
+      if (Array.isArray(c.memberIds)) {
+        c.memberIds = c.memberIds.filter(function(id) { return id !== targetId; });
+      }
+    });
+
+    // Auto-transfer admin role to earliest-joined remaining member if admin left
+    var nextAdminName = '';
+    if (wasAdmin && state.members.length > 0) {
+      var hasAnotherAdmin = state.members.some(function(m) { return m.role === 'admin'; });
+      if (!hasAnotherAdmin) {
+        var successor = state.members[state.members.length - 1];
+        successor.role = 'admin';
+        nextAdminName = successor.name;
+      }
+    }
+
+    if (isSelf || state.currentUserId === targetId) {
+      state.currentUserId = null;
+      saveState();
+      showAuthScreen();
+    } else {
+      saveState();
+      renderCurrentTab();
+    }
+
+    return { name: targetName, nextAdminName: nextAdminName };
   }
 
   function renderAvatarHtml(m, sizeClass, extraClass) {
@@ -1468,6 +1628,7 @@
     state.currentUserId = null;
     saveState();
     activeChatId = null;
+    closeModal();
     document.getElementById('chat-room-overlay').classList.add('hidden');
     document.getElementById('main-app').classList.add('hidden');
     document.getElementById('auth-screen').classList.remove('hidden');
@@ -1597,17 +1758,22 @@
     var list = state.members.filter(function(m) {
       if (!q) return true;
       return (m.name || '').toLowerCase().indexOf(q) !== -1 ||
-             (m.gift || '').toLowerCase().indexOf(q) !== -1;
+             (m.gift || '').toLowerCase().indexOf(q) !== -1 ||
+             (m.musicTitle || '').toLowerCase().indexOf(q) !== -1;
     });
 
     var html = '';
 
     if (me) {
+      var myMusicBadge = (me.musicTitle || me.musicUrl)
+        ? '<div class="friend-sub" style="color:#6B46C1;font-weight:600;">🎵 ' + escHtml(me.musicTitle || '프로필 음악 재생 가능') + '</div>'
+        : '';
       html += '<div class="card" style="display:flex;align-items:center;gap:12px;cursor:pointer;" id="my-profile-shortcut">' +
         renderAvatarHtml(me, '', 'updated-ring') +
         '<div class="friend-info">' +
           '<div class="friend-name">' + escHtml(me.name) + ' <span class="pill">나</span>' + (me.role === 'admin' ? ' <span class="pill blue">방장</span>' : '') + '</div>' +
           '<div class="friend-sub">🎁 ' + escHtml(me.gift || '받고 싶은 선물을 등록해 보세요') + '</div>' +
+          myMusicBadge +
         '</div>' +
         '<span style="font-size:12px;color:var(--text-muted);">수정 ›</span>' +
       '</div>';
@@ -1643,17 +1809,25 @@
     }
 
     html += '<div class="section-title"><span>👨‍👩‍👧‍👦 가족 리스트</span><span>' + list.length + '명</span></div>';
-    html += '<div style="margin-bottom:10px;"><input id="friend-search-input" type="text" placeholder="이름 또는 선물 검색..." value="' + escHtml(searchQuery) + '"></div>';
+    html += '<div style="margin-bottom:10px;"><input id="friend-search-input" type="text" placeholder="이름, 선물, 음악 검색..." value="' + escHtml(searchQuery) + '"></div>';
     html += '<div class="card" style="padding:6px 12px;">';
     if (list.length === 0) {
       html += '<div style="text-align:center;padding:20px 8px;color:var(--text-muted);font-size:13px;">검색 결과가 없습니다.</div>';
     } else {
       list.forEach(function(m) {
         var anniCount = Array.isArray(m.anniversaries) ? m.anniversaries.length : 0;
+        var hasMusic = !!(m.musicTitle || m.musicUrl);
+        var musicPill = hasMusic
+          ? ' <span class="pill music">🎵 ' + escHtml(m.musicTitle || '음악') + '</span>'
+          : '';
         html += '<div class="friend-row" data-open-member="' + m.id + '">' +
           renderAvatarHtml(m, 'sm', '') +
           '<div class="friend-info">' +
-            '<div class="friend-name">' + escHtml(m.name) + (m.id === state.currentUserId ? ' <span class="pill">나</span>' : '') + '</div>' +
+            '<div class="friend-name">' + escHtml(m.name) +
+              (m.id === state.currentUserId ? ' <span class="pill">나</span>' : '') +
+              (m.role === 'admin' ? ' <span class="pill blue">방장</span>' : '') +
+              musicPill +
+            '</div>' +
             '<div class="friend-sub">🎁 ' + escHtml(m.gift || '선물 미등록') + (anniCount > 0 ? ' · 🎉 기념일 ' + anniCount + '개' : '') + '</div>' +
           '</div>' +
           '<span style="font-size:18px;color:var(--text-muted);">›</span>' +
@@ -1692,6 +1866,29 @@
     if (!m) return;
     var bDays = m.birthday ? daysUntilMMDD(m.birthday) : null;
     var annis = Array.isArray(m.anniversaries) ? m.anniversaries : [];
+    var ytId = extractYouTubeId(m.musicUrl || '');
+    var hasMusic = !!(m.musicTitle || m.musicUrl);
+
+    var musicCardHtml = '';
+    if (hasMusic) {
+      var songTitle = m.musicTitle || '프로필 추천 음악';
+      musicCardHtml = '<div class="music-card">' +
+        '<div class="music-bar">' +
+          '<div class="music-info">' +
+            '<div class="music-disc" id="detail-music-disc">🎵</div>' +
+            '<div style="min-width:0;flex:1;">' +
+              '<div class="music-title-text">' + escHtml(songTitle) + '</div>' +
+              '<div class="music-sub-text">' + (ytId ? '프로필 뮤직 · 재생을 눌러 감상하세요' : '유튜브 링크로 감상할 수 있어요') + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="row-gap" style="flex-shrink:0;">' +
+            (ytId ? '<button type="button" class="btn-primary btn-sm" id="btn-toggle-yt" style="background:#7C5CFC;">▶ 재생</button>' : '') +
+            (m.musicUrl ? '<a href="' + escHtml(m.musicUrl) + '" target="_blank" rel="noopener" class="btn-outline btn-sm" style="text-decoration:none;">YouTube</a>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div id="detail-yt-player" class="yt-embed-wrap hidden"></div>' +
+      '</div>';
+    }
 
     var anniHtml = '';
     if (annis.length > 0) {
@@ -1712,11 +1909,12 @@
       '<div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">' +
         renderAvatarHtml(m, 'lg', '') +
         '<div>' +
-          '<div style="font-size:19px;font-weight:800;">' + escHtml(m.name) + '</div>' +
+          '<div style="font-size:19px;font-weight:800;">' + escHtml(m.name) + (m.role === 'admin' ? ' <span class="pill blue">방장</span>' : '') + '</div>' +
           '<div style="font-size:13px;color:var(--text-sub);margin-top:2px;">📞 ' + escHtml(m.phone || '전화번호 미등록') + '</div>' +
           '<div style="font-size:13px;color:var(--text-sub);margin-top:2px;">🎂 ' + escHtml(m.birthday || '생일 미등록') + (bDays !== null ? ' <span class="pill">D-' + bDays + '</span>' : '') + '</div>' +
         '</div>' +
       '</div>' +
+      musicCardHtml +
       '<div class="card" style="background:#FFF9EE;border-color:#FFE5B4;">' +
         '<div style="font-size:12px;font-weight:700;color:var(--primary-dark);">🎁 받고 싶은 선물</div>' +
         '<div style="font-size:15px;font-weight:700;margin-top:4px;">' + escHtml(m.gift || '아직 등록된 선물이 없어요') + '</div>' +
@@ -1732,6 +1930,28 @@
     '</div></div>';
 
     showModal(html, function() {
+      var ytBtn = document.getElementById('btn-toggle-yt');
+      var ytWrap = document.getElementById('detail-yt-player');
+      var disc = document.getElementById('detail-music-disc');
+      var isPlaying = false;
+
+      if (ytBtn && ytWrap && ytId) {
+        ytBtn.addEventListener('click', function() {
+          isPlaying = !isPlaying;
+          if (isPlaying) {
+            ytWrap.innerHTML = '<iframe src="https://www.youtube.com/embed/' + ytId + '?autoplay=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+            ytWrap.classList.remove('hidden');
+            ytBtn.textContent = '⏹ 정지';
+            if (disc) disc.classList.add('playing');
+          } else {
+            ytWrap.innerHTML = '';
+            ytWrap.classList.add('hidden');
+            ytBtn.textContent = '▶ 재생';
+            if (disc) disc.classList.remove('playing');
+          }
+        });
+      }
+
       var chatBtn = document.getElementById('btn-detail-chat');
       if (chatBtn) chatBtn.addEventListener('click', function() {
         closeModal();
@@ -1763,6 +1983,8 @@
           if (other) {
             displayName = other.name;
             avatarHtml = renderAvatarHtml(other, 'sm', '');
+          } else {
+            displayName = c.name + ' (탈퇴)';
           }
         }
         html += '<div class="chat-row" data-open-chat="' + c.id + '">' +
@@ -1903,6 +2125,7 @@
     box.innerHTML = chat.messages.map(function(msg) {
       var isMe = msg.senderId === state.currentUserId;
       var sender = getMember(msg.senderId);
+      var senderName = getMemberDisplayName(msg.senderId);
       var body = '';
       if (msg.isCall) {
         body = '<div class="call-invite-card">' +
@@ -1919,7 +2142,7 @@
       return '<div class="msg-row ' + (isMe ? 'me' : '') + '">' +
         (!isMe ? renderAvatarHtml(sender, 'sm', '') : '') +
         '<div class="msg-col">' +
-          (!isMe ? '<div class="msg-sender">' + escHtml(sender ? sender.name : '가족') + '</div>' : '') +
+          (!isMe ? '<div class="msg-sender">' + escHtml(senderName) + '</div>' : '') +
           body +
         '</div>' +
         '<span class="msg-time">' + formatTime(msg.ts) + '</span>' +
@@ -1978,7 +2201,7 @@
           return b.ts - a.ts;
         });
         sorted.forEach(function(n) {
-          var author = getMember(n.authorId);
+          var authorName = getMemberDisplayName(n.authorId);
           var readByMe = n.readers.indexOf(state.currentUserId) !== -1;
           var mapHtml = '';
           if (n.location) {
@@ -1995,7 +2218,7 @@
           html += '<div class="card">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
               '<span class="pill ' + (n.pinned ? 'pink' : 'gray') + '">' + (n.pinned ? '📌 고정 공지' : '일반 공지') + '</span>' +
-              '<span style="font-size:11.5px;color:var(--text-muted);">' + escHtml(author ? author.name : '가족') + '</span>' +
+              '<span style="font-size:11.5px;color:var(--text-muted);">' + escHtml(authorName) + '</span>' +
             '</div>' +
             '<div style="font-size:16px;font-weight:800;margin-bottom:6px;">' + escHtml(n.title) + '</div>' +
             '<div style="font-size:14px;color:var(--text);white-space:pre-line;">' + escHtml(n.content) + '</div>' +
@@ -2012,12 +2235,12 @@
         html += '<div class="card" style="text-align:center;padding:30px 14px;color:var(--text-muted);font-size:13.5px;">진행 중인 투표가 없습니다.<br>우측 상단 <b>+ 투표 만들기</b>로 새 투표를 열어보세요!</div>';
       } else {
         state.polls.forEach(function(p) {
-          var author = getMember(p.authorId);
+          var authorName = getMemberDisplayName(p.authorId);
           var totalVotes = p.options.reduce(function(s, o) { return s + o.votes.length; }, 0);
           html += '<div class="card">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
               '<span class="pill ' + (p.closed ? 'gray' : 'blue') + '">' + (p.closed ? '마감됨' : (p.multi ? '복수 선택' : '단일 선택')) + '</span>' +
-              '<span style="font-size:11.5px;color:var(--text-muted);">' + escHtml(author ? author.name : '가족') + ' · 총 ' + totalVotes + '표</span>' +
+              '<span style="font-size:11.5px;color:var(--text-muted);">' + escHtml(authorName) + ' · 총 ' + totalVotes + '표</span>' +
             '</div>' +
             '<div style="font-size:16px;font-weight:800;margin-bottom:10px;">' + escHtml(p.title) + '</div>';
 
@@ -2191,18 +2414,18 @@
   function openPhotoDetailModal(photoId) {
     var ph = state.photos.find(function(x) { return x.id === photoId; });
     if (!ph) return;
-    var author = getMember(ph.authorId);
+    var authorName = getMemberDisplayName(ph.authorId);
     var liked = ph.likes.indexOf(state.currentUserId) !== -1;
 
     var commentsHtml = ph.comments.length === 0
       ? '<div style="font-size:12.5px;color:var(--text-muted);padding:6px 0;">첫 댓글을 남겨보세요!</div>'
       : ph.comments.map(function(c) {
-          var cm = getMember(c.authorId);
-          return '<div style="font-size:13px;padding:5px 0;border-bottom:1px solid #F5EFE6;"><b>' + escHtml(cm ? cm.name : '가족') + '</b> ' + escHtml(c.text) + '</div>';
+          var cmName = getMemberDisplayName(c.authorId);
+          return '<div style="font-size:13px;padding:5px 0;border-bottom:1px solid #F5EFE6;"><b>' + escHtml(cmName) + '</b> ' + escHtml(c.text) + '</div>';
         }).join('');
 
     var html = '<div class="modal-backdrop" id="modal-bg"><div class="modal-sheet">' +
-      '<div class="modal-head"><h3>' + escHtml(author ? author.name : '가족') + '의 사진</h3><button type="button" id="btn-close-modal" style="font-size:20px;">✕</button></div>' +
+      '<div class="modal-head"><h3>' + escHtml(authorName) + '의 사진</h3><button type="button" id="btn-close-modal" style="font-size:20px;">✕</button></div>' +
       '<img src="' + ph.url + '" style="width:100%;max-height:320px;object-fit:contain;border-radius:14px;background:#FAF6EE;margin-bottom:10px;" alt="">' +
       (ph.caption ? '<div style="font-size:14px;font-weight:600;margin-bottom:10px;">' + escHtml(ph.caption) + '</div>' : '') +
       '<div class="row-gap" style="margin-bottom:12px;">' +
@@ -2242,12 +2465,80 @@
     });
   }
 
+  // Self-withdrawal confirmation modal
+  function openSelfLeaveModal() {
+    var me = getCurrentUser();
+    if (!me) return;
+    var isAdminWithOthers = me.role === 'admin' && state.members.length > 1;
+    var html = '<div class="modal-backdrop center" id="modal-bg"><div class="modal-box">' +
+      '<div class="modal-head"><h3>회원 탈퇴하기</h3><button type="button" id="btn-close-modal" style="font-size:20px;">✕</button></div>' +
+      '<div class="danger-banner">' +
+        '정말 탈퇴하시겠습니까? 내 프로필 정보가 삭제되며, 이전에 남긴 대화와 사진은 <b>(탈퇴한 가족)</b>으로 유지됩니다.' +
+        (isAdminWithOthers ? '<br><br>👑 방장 권한은 남은 가족 중 가장 먼저 가입한 분에게 자동으로 넘어갑니다.' : '') +
+      '</div>' +
+      '<div class="field-group">' +
+        '<label class="field-label">본인 확인을 위해 4자리 비밀번호(PIN)를 입력하세요</label>' +
+        '<input id="input-leave-pin" type="password" inputmode="numeric" maxlength="4" placeholder="숫자 4자리">' +
+      '</div>' +
+      '<div class="row-gap" style="margin-top:14px;">' +
+        '<button type="button" class="btn-secondary" id="btn-cancel-leave" style="flex:1;">취소</button>' +
+        '<button type="button" class="btn-danger-solid" id="btn-confirm-leave" style="flex:1;">탈퇴하기</button>' +
+      '</div>' +
+    '</div></div>';
+
+    showModal(html, function() {
+      document.getElementById('btn-cancel-leave').addEventListener('click', closeModal);
+      document.getElementById('btn-confirm-leave').addEventListener('click', function() {
+        var pin = (document.getElementById('input-leave-pin').value || '').trim();
+        if (pin !== me.pin) {
+          showToast('4자리 비밀번호(PIN)가 일치하지 않습니다.');
+          return;
+        }
+        var res = removeMemberById(me.id, true);
+        if (res && res.nextAdminName) {
+          showToast('탈퇴 완료! 방장 권한이 ' + res.nextAdminName + '님께 넘어갔습니다.');
+        } else {
+          showToast('탈퇴가 완료되었습니다.');
+        }
+      });
+    });
+  }
+
+  // Admin kick member confirmation modal
+  function openKickMemberModal(targetId) {
+    var target = getMember(targetId);
+    if (!target) return;
+    var html = '<div class="modal-backdrop center" id="modal-bg"><div class="modal-box">' +
+      '<div class="modal-head"><h3>가족 내보내기</h3><button type="button" id="btn-close-modal" style="font-size:20px;">✕</button></div>' +
+      '<div class="danger-banner">' +
+        '<b>' + escHtml(target.name) + '</b>님을 오키도키 가족방에서 내보내시겠습니까?<br><br>' +
+        '계정은 즉시 삭제되며, 기존에 남긴 대화와 사진은 <b>(탈퇴한 가족)</b>으로 유지됩니다.' +
+      '</div>' +
+      '<div class="row-gap" style="margin-top:14px;">' +
+        '<button type="button" class="btn-secondary" id="btn-cancel-kick" style="flex:1;">취소</button>' +
+        '<button type="button" class="btn-danger-solid" id="btn-confirm-kick" style="flex:1;">내보내기</button>' +
+      '</div>' +
+    '</div></div>';
+
+    showModal(html, function() {
+      document.getElementById('btn-cancel-kick').addEventListener('click', closeModal);
+      document.getElementById('btn-confirm-kick').addEventListener('click', function() {
+        closeModal();
+        var res = removeMemberById(target.id, false);
+        if (res) {
+          showToast(res.name + '님을 가족방에서 내보냈습니다.');
+        }
+      });
+    });
+  }
+
   // TAB 5: PROFILE
   function renderProfileTab(container) {
     var me = getCurrentUser();
     if (!me) return;
     var curPad = getSavedBottomPad();
     var annis = Array.isArray(me.anniversaries) ? me.anniversaries : [];
+    var otherMembers = state.members.filter(function(m) { return m.id !== me.id; });
 
     var html = '';
 
@@ -2274,7 +2565,7 @@
       '</div>' +
     '</div>';
 
-    // 3. Edit My Profile
+    // 3. Edit My Profile (including YouTube Profile Music)
     html += '<div class="card">' +
       '<div style="font-size:15px;font-weight:800;margin-bottom:12px;">👤 내 프로필 수정</div>' +
       '<div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">' +
@@ -2307,13 +2598,19 @@
       '</div>' +
       '<div class="field-group"><label class="field-label">🎁 받고 싶은 선물</label><input id="prof-gift" type="text" value="' + escHtml(me.gift || '') + '"></div>' +
       '<div class="field-group"><label class="field-label">🛍️ 선물 링크 (선택)</label><input id="prof-gift-url" type="url" value="' + escHtml(me.giftUrl || '') + '" placeholder="https://..."></div>' +
+      '<div style="border-top:1px dashed var(--border);margin:14px 0 12px;padding-top:12px;">' +
+        '<div style="font-size:13.5px;font-weight:800;color:#553C9A;margin-bottom:8px;">🎵 프로필 음악 꾸미기 (유튜브 연결)</div>' +
+        '<div class="field-group"><label class="field-label">노래 제목</label><input id="prof-music-title" type="text" value="' + escHtml(me.musicTitle || '') + '" placeholder="예: 아이유 - 밤편지"></div>' +
+        '<div class="field-group"><label class="field-label">유튜브 / 유튜브 뮤직 링크</label><input id="prof-music-url" type="url" value="' + escHtml(me.musicUrl || '') + '" placeholder="https://youtu.be/... 또는 유튜브 공유 링크"></div>' +
+        ((me.musicTitle || me.musicUrl) ? '<button type="button" class="btn-outline btn-sm" id="btn-test-my-music" style="margin-bottom:10px;border-color:#D6BCFA;color:#553C9A;">🎧 내 프로필 음악 미리 듣기</button>' : '') +
+      '</div>' +
       '<button type="button" class="btn-primary" id="btn-save-profile">프로필 저장하기</button>' +
     '</div>';
 
-    // 4. Invite Code & Admin PIN Reset & Logout
-    var adminResetHtml = '';
+    // 4. Invite Code, Admin Tools (PIN Reset + Kick Member), Logout & Self-Withdrawal
+    var adminToolsHtml = '';
     if (me.role === 'admin' && state.members.length > 0) {
-      adminResetHtml = '<div style="border-top:1px solid var(--border);padding-top:12px;margin-bottom:12px;">' +
+      adminToolsHtml += '<div style="border-top:1px solid var(--border);padding-top:12px;margin-bottom:12px;">' +
         '<div class="field-label">🛡️ 방장용: 가족 4자리 PIN 초기화 (0000)</div>' +
         '<div class="row-gap">' +
           '<select id="select-reset-pin" style="flex:1;">' +
@@ -2322,6 +2619,18 @@
           '<button type="button" class="btn-outline btn-sm" id="btn-reset-pin">초기화</button>' +
         '</div>' +
       '</div>';
+
+      if (otherMembers.length > 0) {
+        adminToolsHtml += '<div style="border-top:1px solid var(--border);padding-top:12px;margin-bottom:12px;">' +
+          '<div class="field-label" style="color:#C53030;">🚫 방장용: 가족 내보내기 (탈퇴시키기)</div>' +
+          '<div class="row-gap">' +
+            '<select id="select-kick-member" style="flex:1;">' +
+              otherMembers.map(function(m) { return '<option value="' + m.id + '">' + escHtml(m.name) + '</option>'; }).join('') +
+            '</select>' +
+            '<button type="button" class="btn-danger btn-sm" id="btn-kick-member">내보내기</button>' +
+          '</div>' +
+        '</div>';
+      }
     }
 
     html += '<div class="card">' +
@@ -2329,8 +2638,11 @@
         '<div><div style="font-size:13px;font-weight:800;">🔑 가족 입장 코드</div><div style="font-size:15px;font-weight:800;color:var(--primary-dark);">' + ENTRY_CODE + '</div></div>' +
         '<button type="button" class="btn-secondary btn-sm" id="btn-copy-code">코드 복사</button>' +
       '</div>' +
-      adminResetHtml +
-      '<button type="button" class="btn-danger" id="btn-logout" style="width:100%;">로그아웃</button>' +
+      adminToolsHtml +
+      '<div class="row-gap" style="margin-top:6px;">' +
+        '<button type="button" class="btn-secondary" id="btn-logout" style="flex:1;">로그아웃</button>' +
+        '<button type="button" class="btn-danger" id="btn-self-leave" style="flex:1;">회원 탈퇴하기</button>' +
+      '</div>' +
     '</div>';
 
     container.innerHTML = html;
@@ -2425,14 +2737,27 @@
       });
     });
 
+    var testMusicBtn = document.getElementById('btn-test-my-music');
+    if (testMusicBtn) {
+      testMusicBtn.addEventListener('click', function() {
+        openMemberDetailModal(me.id);
+      });
+    }
+
     document.getElementById('btn-save-profile').addEventListener('click', function() {
       var name = (document.getElementById('prof-name').value || '').trim();
       if (!name) { showToast('이름을 입력해 주세요.'); return; }
+      var musicUrl = (document.getElementById('prof-music-url').value || '').trim();
+      if (musicUrl && !/^https?:\/\//i.test(musicUrl)) {
+        musicUrl = 'https://' + musicUrl;
+      }
       me.name = name;
       me.phone = (document.getElementById('prof-phone').value || '').trim();
       me.birthday = document.getElementById('prof-birthday').value;
       me.gift = (document.getElementById('prof-gift').value || '').trim();
       me.giftUrl = (document.getElementById('prof-gift-url').value || '').trim();
+      me.musicTitle = (document.getElementById('prof-music-title').value || '').trim();
+      me.musicUrl = musicUrl;
       me.updatedAt = Date.now();
       saveState();
       showToast('프로필이 저장되었어요! 첫 화면에도 반영됩니다.');
@@ -2463,10 +2788,20 @@
       });
     }
 
+    var kickBtn = document.getElementById('btn-kick-member');
+    if (kickBtn) {
+      kickBtn.addEventListener('click', function() {
+        var targetId = document.getElementById('select-kick-member').value;
+        if (targetId) openKickMemberModal(targetId);
+      });
+    }
+
     document.getElementById('btn-logout').addEventListener('click', function() {
       showAuthScreen();
       showToast('로그아웃되었습니다.');
     });
+
+    document.getElementById('btn-self-leave').addEventListener('click', openSelfLeaveModal);
   }
 
   function showModal(html, onReady) {
@@ -2486,8 +2821,10 @@
 
   function closeModal() {
     var mc = document.getElementById('modal-container');
-    mc.innerHTML = '';
-    mc.classList.add('hidden');
+    if (mc) {
+      mc.innerHTML = '';
+      mc.classList.add('hidden');
+    }
   }
 
   function startVideoCall(title, emoji) {
@@ -2616,6 +2953,11 @@
       if (!name) { showToast('이름을 입력해 주세요.'); return; }
       if (!/^\d{4}$/.test(pin)) { showToast('비밀번호는 숫자 4자리로 입력해 주세요.'); return; }
 
+      var musicUrl = (document.getElementById('reg-music-url').value || '').trim();
+      if (musicUrl && !/^https?:\/\//i.test(musicUrl)) {
+        musicUrl = 'https://' + musicUrl;
+      }
+
       var isFirst = state.members.length === 0;
       var newMember = {
         id: 'm_' + Date.now(),
@@ -2628,6 +2970,8 @@
         anniversaries: regAnniversaries.slice(),
         gift: (document.getElementById('reg-gift').value || '').trim(),
         giftUrl: (document.getElementById('reg-gift-url').value || '').trim(),
+        musicTitle: (document.getElementById('reg-music-title').value || '').trim(),
+        musicUrl: musicUrl,
         pin: pin,
         updatedAt: Date.now()
       };
