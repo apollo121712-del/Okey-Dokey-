@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- okidoki-real-v10-music-leave -->
+<!-- okidoki-real-v12.1-gdrive-embedded -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -953,6 +953,24 @@
     color: #9B2C2C;
     margin-bottom: 12px;
   }
+
+  .cloud-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #EDF7ED;
+    color: #1E7E34;
+    border: 1px solid #C3E6CB;
+  }
+  .cloud-pill.offline {
+    background: #F4EFE6;
+    color: var(--text-sub);
+    border-color: var(--border);
+  }
 </style>
 </head>
 <body>
@@ -977,6 +995,10 @@
       <p style="font-size:12px; color:var(--text-muted); text-align:center; margin-top:12px;">
         가족에게 공유받은 입장 코드를 입력해 주세요.
       </p>
+      <div style="border-top:1px dashed var(--border); margin-top:14px; padding-top:12px; text-align:center;">
+        <div id="auth-cloud-status" style="margin-bottom:8px;"></div>
+        <button id="btn-open-cloud-setup" type="button" class="btn-outline btn-sm" style="width:100%;">☁️ 구글 드라이브 서버 연결 설정</button>
+      </div>
     </div>
 
     <!-- Step 2: Existing Login vs New Signup -->
@@ -1148,6 +1170,277 @@
   var ENTRY_CODE = 'okidoki2026';
   var STORAGE_KEY = 'okidoki_v9_real_state';
   var PAD_STORAGE_KEY = 'okidoki_bottom_pad';
+  var AUTOPLAY_STORAGE_KEY = 'okidoki_music_autoplay';
+
+  function getMusicAutoplay() {
+    try {
+      var v = localStorage.getItem(AUTOPLAY_STORAGE_KEY);
+      if (v === '0') return false;
+    } catch (e) {}
+    return true; // Default ON
+  }
+
+  function setMusicAutoplay(enabled) {
+    try { localStorage.setItem(AUTOPLAY_STORAGE_KEY, enabled ? '1' : '0'); } catch (e) {}
+  }
+
+  // ===== Google Drive (Apps Script) Cloud Sync =====
+  var DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbwmy_w2_ypFnLsesrhvTDggNEYBzWr31ydLsU88vDB1OEalsfHHS9n0FFePMWsLd2zcjQ/exec';
+  var GAS_URL_KEY = 'okidoki_gas_url';
+  var syncTimer = null;
+  var lastRemoteVersion = 0;
+  var isSyncing = false;
+
+  function initGasUrlFromQuery() {
+    try {
+      var params = new URLSearchParams(window.location.search);
+      var apiParam = params.get('api');
+      if (apiParam && /^https:\/\/script\.google\.com\/macros\/s\//.test(apiParam.trim())) {
+        localStorage.setItem(GAS_URL_KEY, apiParam.trim());
+        // Clean URL bar without reloading
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+      }
+    } catch (e) {}
+  }
+
+  function getGasUrl() {
+    try {
+      var saved = (localStorage.getItem(GAS_URL_KEY) || '').trim();
+      if (saved) return saved;
+    } catch (e) {}
+    return DEFAULT_GAS_URL;
+  }
+
+  function setGasUrl(url) {
+    try {
+      var clean = (url || '').trim();
+      if (clean) localStorage.setItem(GAS_URL_KEY, clean);
+      else localStorage.removeItem(GAS_URL_KEY);
+    } catch (e) {}
+  }
+
+  function updateAuthCloudStatusUI() {
+    var box = document.getElementById('auth-cloud-status');
+    if (!box) return;
+    if (getGasUrl()) {
+      box.innerHTML = '<span class="cloud-pill">☁️ 구글 드라이브 서버 연결됨 (가족 공유 중)</span>';
+    } else {
+      box.innerHTML = '<span class="cloud-pill offline">📱 단독 모드 (내 폰에만 저장됨)</span>';
+    }
+  }
+
+  function applyRemoteState(remote) {
+    if (!remote || !Array.isArray(remote.members)) return false;
+    var remoteVer = remote.version || 0;
+    if (remoteVer && remoteVer === lastRemoteVersion) return false;
+    lastRemoteVersion = remoteVer;
+
+    var curId = state.currentUserId;
+    state.members = remote.members || [];
+    state.chats = (remote.chats && remote.chats.length > 0) ? remote.chats : createDefaultState().chats;
+    state.notices = remote.notices || [];
+    state.polls = remote.polls || [];
+    state.photos = remote.photos || [];
+    state.currentUserId = curId;
+    saveStateLocalOnly();
+    return true;
+  }
+
+  function syncFromCloud(forceRender, callback) {
+    var url = getGasUrl();
+    if (!url || isSyncing) {
+      if (callback) callback(false);
+      return;
+    }
+    isSyncing = true;
+    fetch(url + (url.indexOf('?') === -1 ? '?' : '&') + 'action=getState&t=' + Date.now())
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        isSyncing = false;
+        if (data && data.ok && data.state) {
+          var changed = applyRemoteState(data.state);
+          if (changed || forceRender) {
+            refreshUISafely();
+          }
+          if (callback) callback(true);
+        } else {
+          if (callback) callback(false);
+        }
+      })
+      .catch(function() {
+        isSyncing = false;
+        if (callback) callback(false);
+      });
+  }
+
+  function pushActionToCloud(action, payload, callback) {
+    var url = getGasUrl();
+    if (!url) {
+      if (callback) callback(null);
+      return;
+    }
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: action, payload: payload })
+    })
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        if (data && data.ok && data.state) {
+          applyRemoteState(data.state);
+          refreshUISafely();
+        }
+        if (callback) callback(data);
+      })
+      .catch(function() {
+        if (callback) callback(null);
+      });
+  }
+
+  function uploadImageToCloudOrLocal(dataUrl, prefix, callback) {
+    var url = getGasUrl();
+    if (!url) {
+      callback(dataUrl);
+      return;
+    }
+    showToast('☁️ 구글 드라이브에 사진 저장 중...');
+    var b64 = dataUrl.indexOf(',') !== -1 ? dataUrl.split(',')[1] : dataUrl;
+    var fname = (prefix || 'img') + '_' + Date.now() + '.jpg';
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'uploadImage',
+        payload: { filename: fname, mimeType: 'image/jpeg', base64: b64 }
+      })
+    })
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        if (data && data.ok && data.url) {
+          callback(data.url);
+        } else {
+          showToast('드라이브 업로드 실패 - 임시 저장으로 전환');
+          callback(dataUrl);
+        }
+      })
+      .catch(function() {
+        showToast('네트워크 오류 - 임시 저장으로 전환');
+        callback(dataUrl);
+      });
+  }
+
+  function refreshUISafely() {
+    if (!document.getElementById('auth-screen').classList.contains('hidden')) {
+      populateExistingMemberSelect();
+      updateAuthCloudStatusUI();
+      return;
+    }
+    if (!state.currentUserId || !getMember(state.currentUserId)) {
+      showAuthScreen();
+      return;
+    }
+    updateUnreadBadge();
+    if (!document.getElementById('chat-room-overlay').classList.contains('hidden')) {
+      renderChatMessages();
+      return;
+    }
+    if (!document.getElementById('modal-container').classList.contains('hidden')) {
+      return;
+    }
+    var activeEl = document.activeElement;
+    var isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT');
+    if (activeTab === 'profile' || isTyping) return;
+    renderCurrentTab();
+  }
+
+  function startCloudPolling() {
+    clearInterval(syncTimer);
+    if (!getGasUrl()) return;
+    syncTimer = setInterval(function() {
+      if (document.visibilityState === 'visible') {
+        syncFromCloud(false);
+      }
+    }, 4500);
+  }
+
+  function openCloudSetupModal() {
+    var curUrl = getGasUrl();
+    var shareLink = curUrl ? (window.location.origin + window.location.pathname + '?api=' + encodeURIComponent(curUrl)) : '';
+    var html = '<div class="modal-backdrop center" id="modal-bg"><div class="modal-box">' +
+      '<div class="modal-head"><h3>☁️ 구글 드라이브 서버 연결</h3><button type="button" id="btn-close-modal" style="font-size:20px;">✕</button></div>' +
+      '<div class="info-banner">' +
+        'Google Apps Script에서 배포한 <b>웹 앱 URL</b>을 붙여넣으면 가족 20명의 대화와 사진(15GB)이 구글 드라이브에 실시간 공유됩니다.' +
+      '</div>' +
+      '<div class="field-group">' +
+        '<label class="field-label">Apps Script 웹 앱 URL</label>' +
+        '<input id="input-gas-url" type="url" value="' + escHtml(curUrl) + '" placeholder="https://script.google.com/macros/s/.../exec">' +
+      '</div>' +
+      '<div class="row-gap" style="margin-bottom:10px;">' +
+        '<button type="button" class="btn-primary" id="btn-save-gas-url" style="flex:1.4;">연결 및 테스트</button>' +
+        (curUrl ? '<button type="button" class="btn-outline" id="btn-clear-gas-url" style="flex:0.8;">연결 해제</button>' : '') +
+      '</div>' +
+      (shareLink ? '<div style="border-top:1px dashed var(--border);padding-top:10px;margin-top:6px;">' +
+        '<button type="button" class="btn-secondary" id="btn-copy-invite-link">🔗 가족 초대 링크 복사 (자동 연결용)</button>' +
+        '<p style="font-size:11.5px;color:var(--text-muted);margin-top:5px;">이 링크를 가족 카톡방에 보내면 가족들은 별도 설정 없이 바로 연결됩니다!</p>' +
+      '</div>' : '') +
+    '</div></div>';
+
+    showModal(html, function() {
+      document.getElementById('btn-save-gas-url').addEventListener('click', function() {
+        var val = (document.getElementById('input-gas-url').value || '').trim();
+        if (!val || !/^https:\/\/script\.google\.com\/macros\/s\//.test(val)) {
+          showToast('올바른 Apps Script 웹 앱 URL을 입력해 주세요.');
+          return;
+        }
+        setGasUrl(val);
+        showToast('서버 연결 확인 중...');
+        syncFromCloud(true, function(ok) {
+          if (ok) {
+            startCloudPolling();
+            updateAuthCloudStatusUI();
+            closeModal();
+            showToast('☁️ 구글 드라이브 서버 연결 성공!');
+            if (!document.getElementById('main-app').classList.contains('hidden')) {
+              renderCurrentTab();
+            }
+          } else {
+            showToast('연결 실패: 배포 시 액세스 권한이 "모든 사용자"인지 확인해 주세요.');
+          }
+        });
+      });
+
+      var clearBtn = document.getElementById('btn-clear-gas-url');
+      if (clearBtn) {
+        clearBtn.addEventListener('click', function() {
+          setGasUrl('');
+          clearInterval(syncTimer);
+          updateAuthCloudStatusUI();
+          closeModal();
+          showToast('구글 드라이브 연결을 해제했습니다.');
+          if (!document.getElementById('main-app').classList.contains('hidden')) {
+            renderCurrentTab();
+          }
+        });
+      }
+
+      var copyLinkBtn = document.getElementById('btn-copy-invite-link');
+      if (copyLinkBtn) {
+        copyLinkBtn.addEventListener('click', function() {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(shareLink).then(function() {
+              showToast('가족 초대 링크가 복사되었습니다! 카톡방에 붙여넣기 하세요.');
+            }).catch(function() {
+              prompt('아래 링크를 복사해 가족방에 공유하세요:', shareLink);
+            });
+          } else {
+            prompt('아래 링크를 복사해 가족방에 공유하세요:', shareLink);
+          }
+        });
+      }
+    });
+  }
 
   var cachedIconDataUrl = '';
   var regAnniversaries = [];
@@ -1441,10 +1734,14 @@
     saveState();
   }
 
-  function saveState() {
+  function saveStateLocalOnly() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {}
+  }
+
+  function saveState() {
+    saveStateLocalOnly();
   }
 
   function getMember(id) {
@@ -1486,6 +1783,7 @@
       }
     }
 
+    pushActionToCloud('deleteMember', { memberId: targetId });
     if (isSelf || state.currentUserId === targetId) {
       state.currentUserId = null;
       saveState();
@@ -1702,18 +2000,22 @@
         if (inp.files && inp.files[0]) {
           resizeImageFile(inp.files[0], 900, function(dataUrl) {
             var cap = prompt('사진 설명을 입력하세요 (선택):', '') || '';
-            state.photos.unshift({
-              id: 'ph_' + Date.now(),
-              url: dataUrl,
-              caption: cap,
-              authorId: state.currentUserId,
-              ts: Date.now(),
-              likes: [],
-              comments: []
+            uploadImageToCloudOrLocal(dataUrl, 'album', function(finalUrl) {
+              var newPh = {
+                id: 'ph_' + Date.now(),
+                url: finalUrl,
+                caption: cap,
+                authorId: state.currentUserId,
+                ts: Date.now(),
+                likes: [],
+                comments: []
+              };
+              state.photos.unshift(newPh);
+              saveState();
+              pushActionToCloud('addPhoto', { photo: newPh });
+              showToast('사진첩에 등록되었어요!');
+              renderCurrentTab();
             });
-            saveState();
-            showToast('사진첩에 등록되었어요!');
-            renderCurrentTab();
           });
         }
       });
@@ -1869,24 +2171,29 @@
     var ytId = extractYouTubeId(m.musicUrl || '');
     var hasMusic = !!(m.musicTitle || m.musicUrl);
 
+    var autoPlayOn = getMusicAutoplay();
+    var startPlaying = !!(ytId && autoPlayOn);
     var musicCardHtml = '';
     if (hasMusic) {
       var songTitle = m.musicTitle || '프로필 추천 음악';
+      var initialIframe = startPlaying
+        ? '<iframe src="https://www.youtube.com/embed/' + ytId + '?autoplay=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>'
+        : '';
       musicCardHtml = '<div class="music-card">' +
         '<div class="music-bar">' +
           '<div class="music-info">' +
-            '<div class="music-disc" id="detail-music-disc">🎵</div>' +
+            '<div class="music-disc ' + (startPlaying ? 'playing' : '') + '" id="detail-music-disc">🎵</div>' +
             '<div style="min-width:0;flex:1;">' +
               '<div class="music-title-text">' + escHtml(songTitle) + '</div>' +
-              '<div class="music-sub-text">' + (ytId ? '프로필 뮤직 · 재생을 눌러 감상하세요' : '유튜브 링크로 감상할 수 있어요') + '</div>' +
+              '<div class="music-sub-text" id="detail-music-sub">' + (ytId ? (startPlaying ? '자동 재생 중 · 소리가 안 나면 영상을 한 번 터치하세요' : '프로필 뮤직 · 재생을 눌러 감상하세요') : '유튜브 링크로 감상할 수 있어요') + '</div>' +
             '</div>' +
           '</div>' +
           '<div class="row-gap" style="flex-shrink:0;">' +
-            (ytId ? '<button type="button" class="btn-primary btn-sm" id="btn-toggle-yt" style="background:#7C5CFC;">▶ 재생</button>' : '') +
+            (ytId ? '<button type="button" class="btn-primary btn-sm" id="btn-toggle-yt" style="background:#7C5CFC;">' + (startPlaying ? '⏹ 정지' : '▶ 재생') + '</button>' : '') +
             (m.musicUrl ? '<a href="' + escHtml(m.musicUrl) + '" target="_blank" rel="noopener" class="btn-outline btn-sm" style="text-decoration:none;">YouTube</a>' : '') +
           '</div>' +
         '</div>' +
-        '<div id="detail-yt-player" class="yt-embed-wrap hidden"></div>' +
+        '<div id="detail-yt-player" class="yt-embed-wrap ' + (startPlaying ? '' : 'hidden') + '">' + initialIframe + '</div>' +
       '</div>';
     }
 
@@ -1933,7 +2240,8 @@
       var ytBtn = document.getElementById('btn-toggle-yt');
       var ytWrap = document.getElementById('detail-yt-player');
       var disc = document.getElementById('detail-music-disc');
-      var isPlaying = false;
+      var musicSub = document.getElementById('detail-music-sub');
+      var isPlaying = startPlaying;
 
       if (ytBtn && ytWrap && ytId) {
         ytBtn.addEventListener('click', function() {
@@ -1943,11 +2251,13 @@
             ytWrap.classList.remove('hidden');
             ytBtn.textContent = '⏹ 정지';
             if (disc) disc.classList.add('playing');
+            if (musicSub) musicSub.textContent = '재생 중 · 소리가 안 나면 영상을 한 번 터치하세요';
           } else {
             ytWrap.innerHTML = '';
             ytWrap.classList.add('hidden');
             ytBtn.textContent = '▶ 재생';
             if (disc) disc.classList.remove('playing');
+            if (musicSub) musicSub.textContent = '프로필 뮤직 · 재생을 눌러 감상하세요';
           }
         });
       }
@@ -2034,6 +2344,7 @@
     };
     state.chats.unshift(newChat);
     saveState();
+    pushActionToCloud('createChat', { chat: newChat });
     switchTab('chats');
     openChatRoom(newChat.id);
   }
@@ -2085,6 +2396,7 @@
         };
         state.chats.unshift(newChat);
         saveState();
+        pushActionToCloud('createChat', { chat: newChat });
         renderCurrentTab();
         openChatRoom(newChat.id);
       });
@@ -2161,16 +2473,18 @@
   function sendChatMessage(text, imageUrl, isCall) {
     var chat = state.chats.find(function(c) { return c.id === activeChatId; });
     if (!chat) return;
-    chat.messages.push({
+    var msgObj = {
       id: 'msg_' + Date.now(),
       senderId: state.currentUserId,
       text: text || '',
       image: imageUrl || '',
       isCall: !!isCall,
       ts: Date.now()
-    });
+    };
+    chat.messages.push(msgObj);
+    var albumPhoto = null;
     if (imageUrl) {
-      state.photos.unshift({
+      albumPhoto = {
         id: 'ph_' + Date.now(),
         url: imageUrl,
         caption: '[' + chat.name + '] 대화방 사진',
@@ -2178,9 +2492,11 @@
         ts: Date.now(),
         likes: [],
         comments: []
-      });
+      };
+      state.photos.unshift(albumPhoto);
     }
     saveState();
+    pushActionToCloud('sendMessage', { chatId: chat.id, message: msgObj, albumPhoto: albumPhoto });
     renderChatMessages();
     if (activeTab === 'chats') renderCurrentTab();
   }
@@ -2282,6 +2598,7 @@
         if (idx === -1) n.readers.push(state.currentUserId);
         else n.readers.splice(idx, 1);
         saveState();
+        pushActionToCloud('toggleNoticeRead', { noticeId: n.id, userId: state.currentUserId });
         renderCurrentTab();
       });
     });
@@ -2305,6 +2622,7 @@
           else if (p.multi) targetOpt.votes.splice(i, 1);
         }
         saveState();
+        pushActionToCloud('votePoll', { pollId: p.id, optionId: optId, userId: state.currentUserId });
         renderCurrentTab();
       });
     });
@@ -2315,6 +2633,7 @@
         if (!p) return;
         p.closed = !p.closed;
         saveState();
+        pushActionToCloud('togglePollClose', { pollId: p.id });
         showToast(p.closed ? '투표를 마감했습니다.' : '투표를 다시 열었습니다.');
         renderCurrentTab();
       });
@@ -2338,7 +2657,7 @@
         var loc = (document.getElementById('new-notice-loc').value || '').trim();
         var pinned = document.getElementById('new-notice-pin').checked;
         if (!title || !content) { showToast('제목과 내용을 입력해 주세요.'); return; }
-        state.notices.unshift({
+        var nObj = {
           id: 'n_' + Date.now(),
           title: title,
           content: content,
@@ -2347,8 +2666,10 @@
           authorId: state.currentUserId,
           ts: Date.now(),
           readers: [state.currentUserId]
-        });
+        };
+        state.notices.unshift(nObj);
         saveState();
+        pushActionToCloud('addNotice', { notice: nObj });
         closeModal();
         showToast('공지가 등록되었습니다!');
         renderCurrentTab();
@@ -2371,7 +2692,7 @@
         var lines = (document.getElementById('new-poll-opts').value || '').split('\n').map(function(s) { return s.trim(); }).filter(Boolean);
         var multi = document.getElementById('new-poll-multi').checked;
         if (!title || lines.length < 2) { showToast('제목과 2개 이상의 선택지를 입력해 주세요.'); return; }
-        state.polls.unshift({
+        var pObj = {
           id: 'p_' + Date.now(),
           title: title,
           multi: multi,
@@ -2379,8 +2700,10 @@
           authorId: state.currentUserId,
           ts: Date.now(),
           options: lines.map(function(t, idx) { return { id: 'o_' + idx, text: t, votes: [] }; })
-        });
+        };
+        state.polls.unshift(pObj);
         saveState();
+        pushActionToCloud('addPoll', { poll: pObj });
         closeModal();
         showToast('새 투표가 등록되었습니다!');
         renderCurrentTab();
@@ -2445,6 +2768,7 @@
         if (idx === -1) ph.likes.push(state.currentUserId);
         else ph.likes.splice(idx, 1);
         saveState();
+        pushActionToCloud('likePhoto', { photoId: ph.id, userId: state.currentUserId });
         openPhotoDetailModal(photoId);
         if (activeTab === 'album') renderCurrentTab();
       });
@@ -2458,8 +2782,10 @@
       document.getElementById('btn-add-comment').addEventListener('click', function() {
         var txt = (document.getElementById('input-photo-comment').value || '').trim();
         if (!txt) return;
-        ph.comments.push({ id: 'cm_' + Date.now(), authorId: state.currentUserId, text: txt, ts: Date.now() });
+        var cmObj = { id: 'cm_' + Date.now(), authorId: state.currentUserId, text: txt, ts: Date.now() };
+        ph.comments.push(cmObj);
         saveState();
+        pushActionToCloud('commentPhoto', { photoId: ph.id, comment: cmObj });
         openPhotoDetailModal(photoId);
       });
     });
@@ -2542,6 +2868,22 @@
 
     var html = '';
 
+    // 0. Google Drive Cloud Server Card
+    var isCloudOn = !!getGasUrl();
+    html += '<div class="card" style="background:' + (isCloudOn ? '#F4FBF5' : '#FFFDF8') + ';border-color:' + (isCloudOn ? '#C3E6CB' : 'var(--border)') + ';">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+        '<div style="font-size:14px;font-weight:800;">☁️ 구글 드라이브 서버 (15GB 가족 공유)</div>' +
+        '<span class="cloud-pill ' + (isCloudOn ? '' : 'offline') + '">' + (isCloudOn ? '연결됨' : '미연결') + '</span>' +
+      '</div>' +
+      '<p style="font-size:12px;color:var(--text-sub);margin-bottom:10px;">' +
+        (isCloudOn ? '가족 20명의 대화와 사진이 구글 드라이브에 자동 동기화되고 있습니다.' : '구글 드라이브(Apps Script)를 연결하면 5MB 용량 제한 없이 가족 모두가 실시간으로 공유할 수 있어요.') +
+      '</p>' +
+      '<div class="row-gap">' +
+        '<button type="button" class="btn-primary btn-sm" id="btn-prof-cloud-setup" style="flex:1;' + (isCloudOn ? 'background:#2ECC71;' : '') + '">' + (isCloudOn ? '서버 설정 / 초대링크' : '서버 연결하기') + '</button>' +
+        (isCloudOn ? '<button type="button" class="btn-outline btn-sm" id="btn-prof-sync-now">🔄 지금 동기화</button>' : '') +
+      '</div>' +
+    '</div>';
+
     // 1. App Icon Card
     html += '<div class="card">' +
       '<div style="font-size:14px;font-weight:800;margin-bottom:10px;">🐰🐱 오키도키 앱 아이콘 (우사기 & 하치와레)</div>' +
@@ -2562,6 +2904,18 @@
         '<button type="button" class="pad-opt-btn ' + (curPad === 24 ? 'active' : '') + '" data-pad="24">기본 (24px)</button>' +
         '<button type="button" class="pad-opt-btn ' + (curPad === 42 ? 'active' : '') + '" data-pad="42">넉넉하게 (42px)</button>' +
         '<button type="button" class="pad-opt-btn ' + (curPad === 60 ? 'active' : '') + '" data-pad="60">최대 (60px)</button>' +
+      '</div>' +
+    '</div>';
+
+    // 2.5. Profile Music Autoplay Setting
+    var autoPlayEnabled = getMusicAutoplay();
+    html += '<div class="card">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
+        '<div>' +
+          '<div style="font-size:14px;font-weight:800;">🎵 프로필 입장 시 음악 자동 실행</div>' +
+          '<div style="font-size:12px;color:var(--text-sub);margin-top:2px;">가족 프로필을 열면 등록된 음악이 바로 재생됩니다.</div>' +
+        '</div>' +
+        '<button type="button" id="btn-toggle-autoplay" class="' + (autoPlayEnabled ? 'btn-primary' : 'btn-outline') + ' btn-sm" style="' + (autoPlayEnabled ? 'background:#7C5CFC;' : '') + 'flex-shrink:0;">' + (autoPlayEnabled ? '자동 실행 켜짐' : '자동 실행 꺼짐') + '</button>' +
       '</div>' +
     '</div>';
 
@@ -2691,16 +3045,29 @@
       });
     });
 
+    var autoBtn = document.getElementById('btn-toggle-autoplay');
+    if (autoBtn) {
+      autoBtn.addEventListener('click', function() {
+        var nextVal = !getMusicAutoplay();
+        setMusicAutoplay(nextVal);
+        showToast(nextVal ? '프로필 열 때 음악이 자동 실행됩니다.' : '음악 자동 실행을 껐습니다.');
+        renderCurrentTab();
+      });
+    }
+
     var photoInp = document.getElementById('prof-photo-file');
     if (photoInp) {
       photoInp.addEventListener('change', function() {
         if (photoInp.files && photoInp.files[0]) {
           resizeImageFile(photoInp.files[0], 300, function(url) {
-            me.photo = url;
-            me.updatedAt = Date.now();
-            saveState();
-            showToast('프로필 사진이 변경되었습니다!');
-            renderCurrentTab();
+            uploadImageToCloudOrLocal(url, 'profile', function(finalUrl) {
+              me.photo = finalUrl;
+              me.updatedAt = Date.now();
+              saveState();
+              pushActionToCloud('upsertMember', { member: me });
+              showToast('프로필 사진이 변경되었습니다!');
+              renderCurrentTab();
+            });
           });
         }
       });
@@ -2710,6 +3077,7 @@
       clearBtn.addEventListener('click', function() {
         me.photo = '';
         saveState();
+        pushActionToCloud('upsertMember', { member: me });
         renderCurrentTab();
       });
     }
@@ -2722,6 +3090,7 @@
       me.anniversaries.push({ title: t, date: d });
       me.updatedAt = Date.now();
       saveState();
+      pushActionToCloud('upsertMember', { member: me });
       showToast('기념일이 추가되었습니다!');
       renderCurrentTab();
     });
@@ -2732,6 +3101,7 @@
         if (Array.isArray(me.anniversaries)) {
           me.anniversaries.splice(idx, 1);
           saveState();
+          pushActionToCloud('upsertMember', { member: me });
           renderCurrentTab();
         }
       });
@@ -2760,6 +3130,7 @@
       me.musicUrl = musicUrl;
       me.updatedAt = Date.now();
       saveState();
+      pushActionToCloud('upsertMember', { member: me });
       showToast('프로필이 저장되었어요! 첫 화면에도 반영됩니다.');
       renderCurrentTab();
     });
@@ -2784,6 +3155,7 @@
         if (!target) return;
         target.pin = '0000';
         saveState();
+        pushActionToCloud('upsertMember', { member: target });
         showToast(target.name + '님의 PIN을 0000으로 초기화했습니다.');
       });
     }
@@ -2802,6 +3174,17 @@
     });
 
     document.getElementById('btn-self-leave').addEventListener('click', openSelfLeaveModal);
+    var profCloudBtn = document.getElementById('btn-prof-cloud-setup');
+    if (profCloudBtn) profCloudBtn.addEventListener('click', openCloudSetupModal);
+    var profSyncBtn = document.getElementById('btn-prof-sync-now');
+    if (profSyncBtn) {
+      profSyncBtn.addEventListener('click', function() {
+        showToast('구글 드라이브와 동기화 중...');
+        syncFromCloud(true, function(ok) {
+          showToast(ok ? '최신 데이터로 동기화 완료!' : '동기화에 실패했습니다.');
+        });
+      });
+    }
   }
 
   function showModal(html, onReady) {
@@ -2913,6 +3296,8 @@
     }
 
     document.getElementById('btn-verify-code').addEventListener('click', handleVerifyCode);
+    var authCloudBtn = document.getElementById('btn-open-cloud-setup');
+    if (authCloudBtn) authCloudBtn.addEventListener('click', openCloudSetupModal);
     codeInput.addEventListener('keydown', function(e) {
       if (e.key === 'Enter') handleVerifyCode();
     });
@@ -2982,6 +3367,7 @@
       }
       regAnniversaries = [];
       saveState();
+      pushActionToCloud('upsertMember', { member: newMember });
       enterMainApp(newMember.id);
       showToast(isFirst ? name + '님, 방장으로 가입되었습니다! 👑' : name + '님, 오키도키 가입을 환영합니다! 🎉');
     });
@@ -3023,8 +3409,10 @@
     chatPhoto.addEventListener('change', function() {
       if (chatPhoto.files && chatPhoto.files[0]) {
         resizeImageFile(chatPhoto.files[0], 900, function(url) {
-          sendChatMessage('', url, false);
-          chatPhoto.value = '';
+          uploadImageToCloudOrLocal(url, 'chat', function(finalUrl) {
+            sendChatMessage('', finalUrl, false);
+            chatPhoto.value = '';
+          });
         });
       }
     });
@@ -3057,11 +3445,17 @@
   }
 
   function init() {
+    initGasUrlFromQuery();
     loadState();
     applyBottomPad(getSavedBottomPad());
     bindEvents();
     applyAppIconsAndManifest();
     syncViewportHeight();
+    updateAuthCloudStatusUI();
+    if (getGasUrl()) {
+      syncFromCloud(true);
+      startCloudPolling();
+    }
 
     try {
       window.addEventListener('resize', syncViewportHeight);
