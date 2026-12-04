@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -2240,4 +2239,730 @@
         var isNotice = activeBoardTab === 'notices';
         $('notices-container').classList.toggle('hidden', !isNotice);
         $('polls-container').classList.toggle('hidden', isNotice);
-        $('subtab-notices').classList.toggle('active', i
+        $('subtab-notices').classList.toggle('active', isNotice);
+        $('subtab-polls').classList.toggle('active', !isNotice);
+
+        var me = getMe();
+
+        // Notices
+        var nList = state.notices.slice().sort(function (a, b) { return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.createdAt - a.createdAt; });
+        var nHtml = '';
+        for (var i = 0; i < nList.length; i++) {
+          var n = nList[i];
+          var read = me && (n.readBy || []).indexOf(me.id) !== -1;
+          var maps = n.place ? ('<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">' +
+            '<a href="https://map.naver.com/p/search/' + encodeURIComponent(n.place) + '" target="_blank" style="padding:6px 10px; border-radius:10px; background:#ECFDF5; color:#065F46; font-size:11px; font-weight:800; text-decoration:none;">📍 네이버 지도 (' + esc(n.place) + ')</a>' +
+            '<a href="https://map.kakao.com/link/search/' + encodeURIComponent(n.place) + '" target="_blank" style="padding:6px 10px; border-radius:10px; background:#FEF3C7; color:#92400E; font-size:11px; font-weight:800; text-decoration:none;">🗺️ 카카오맵</a></div>') : '';
+
+          nHtml += '<div class="card" style="' + (n.pinned ? 'border-color:#F59E0B; background:#FFFDF2;' : '') + '">' +
+            '<div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">' +
+            (n.pinned ? '<span class="dday-pill">📌 고정</span>' : '') +
+            '<strong style="font-size:14.5px;">' + esc(n.title) + '</strong></div>' +
+            '<div style="font-size:13px; color:#57534E; line-height:1.5; white-space:pre-line;">' + esc(n.body) + '</div>' +
+            maps +
+            '<div class="row-between" style="margin-top:12px; padding-top:10px; border-top:1px solid #F0ECE4;">' +
+            '<span style="font-size:11px; color:#A8A29E;">' + esc(n.authorName) + ' · ' + formatTime(n.createdAt) + '</span>' +
+            '<button type="button" data-nid="' + n.id + '" class="btn-read-notice" style="padding:6px 12px; border-radius:10px; font-size:12px; font-weight:800; background:' + (read ? '#FEE500' : '#F5F5F4') + '; color:' + (read ? '#3B1E1E' : '#57534E') + ';">👍 확인했어요 (' + (n.readBy || []).length + ')</button>' +
+            '</div></div>';
+        }
+        $('notices-container').innerHTML = nHtml || '<div style="text-align:center; padding:30px; font-size:12px; color:#A8A29E;">등록된 공지가 없어요.</div>';
+        var rBtns = $('notices-container').querySelectorAll('.btn-read-notice');
+        for (var rb = 0; rb < rBtns.length; rb++) {
+          rBtns[rb].onclick = function () {
+            if (!me) return;
+            var nid = this.getAttribute('data-nid');
+            for (var x = 0; x < state.notices.length; x++) {
+              if (state.notices[x].id === nid) {
+                var arr = state.notices[x].readBy || [];
+                var idx = arr.indexOf(me.id);
+                if (idx >= 0) arr.splice(idx, 1); else arr.push(me.id);
+                state.notices[x].readBy = arr;
+                break;
+              }
+            }
+            saveState();
+            renderBoard();
+          };
+        }
+
+        // Polls
+        var pHtml = '';
+        for (var p = 0; p < state.polls.length; p++) {
+          var poll = state.polls[p];
+          var total = 0;
+          for (var o = 0; o < poll.options.length; o++) total += (poll.options[o].votes || []).length;
+
+          var optHtml = '';
+          for (var o2 = 0; o2 < poll.options.length; o2++) {
+            var opt = poll.options[o2];
+            var vLen = (opt.votes || []).length;
+            var pct = total > 0 ? Math.round((vLen / total) * 100) : 0;
+            var voted = me && (opt.votes || []).indexOf(me.id) !== -1;
+            optHtml += '<button type="button" data-pid="' + poll.id + '" data-oid="' + opt.id + '" class="btn-vote" ' + (poll.closed ? 'disabled' : '') +
+              ' style="position:relative; width:100%; overflow:hidden; padding:11px 12px; border-radius:12px; border:1px solid ' + (voted ? '#F59E0B' : '#E7E5E4') + '; background:#FAF9F6; text-align:left;">' +
+              '<div style="position:absolute; top:0; bottom:0; left:0; width:' + pct + '%; background:rgba(254,229,0,0.45);"></div>' +
+              '<div class="row-between" style="position:relative; font-size:12.5px;"><span style="font-weight:700;">' + (voted ? '✅ ' : '') + esc(opt.text) + '</span><strong>' + vLen + '명 (' + pct + '%)</strong></div></button>';
+          }
+
+          pHtml += '<div class="card" style="display:flex; flex-direction:column; gap:10px;">' +
+            '<div class="row-between"><div><span class="dday-pill" style="background:' + (poll.closed ? '#E7E5E4' : '#D1FAE5') + '; color:' + (poll.closed ? '#57534E' : '#065F46') + ';">' + (poll.closed ? '마감됨' : '진행 중') + '</span> ' +
+            '<span style="font-size:11px; color:#A8A29E;">' + (poll.multi ? '복수선택' : '단일선택') + '</span>' +
+            '<div style="font-size:14.5px; font-weight:800; margin-top:4px;">' + esc(poll.question) + '</div></div>' +
+            '<button type="button" data-pid="' + poll.id + '" class="btn-toggle-poll" style="font-size:11px; font-weight:700; color:#78716C;">' + (poll.closed ? '다시 열기' : '투표 마감') + '</button></div>' +
+            '<div style="display:flex; flex-direction:column; gap:7px;">' + optHtml + '</div>' +
+            '<div style="font-size:11px; color:#A8A29E;">' + esc(poll.authorName) + ' · 총 ' + total + '표</div></div>';
+        }
+        $('polls-container').innerHTML = pHtml || '<div style="text-align:center; padding:30px; font-size:12px; color:#A8A29E;">진행 중인 투표가 없어요.</div>';
+
+        var vBtns = $('polls-container').querySelectorAll('.btn-vote');
+        for (var vb = 0; vb < vBtns.length; vb++) {
+          vBtns[vb].onclick = function () {
+            if (!me) return;
+            var pid = this.getAttribute('data-pid');
+            var oid = this.getAttribute('data-oid');
+            for (var x = 0; x < state.polls.length; x++) {
+              var pl = state.polls[x];
+              if (pl.id === pid && !pl.closed) {
+                if (!pl.multi) {
+                  for (var y = 0; y < pl.options.length; y++) {
+                    var idx = pl.options[y].votes.indexOf(me.id);
+                    if (pl.options[y].id === oid) {
+                      if (idx >= 0) pl.options[y].votes.splice(idx, 1);
+                      else pl.options[y].votes.push(me.id);
+                    } else if (idx >= 0) {
+                      pl.options[y].votes.splice(idx, 1);
+                    }
+                  }
+                } else {
+                  for (var z = 0; z < pl.options.length; z++) {
+                    if (pl.options[z].id === oid) {
+                      var idx2 = pl.options[z].votes.indexOf(me.id);
+                      if (idx2 >= 0) pl.options[z].votes.splice(idx2, 1);
+                      else pl.options[z].votes.push(me.id);
+                    }
+                  }
+                }
+                break;
+              }
+            }
+            saveState();
+            renderBoard();
+          };
+        }
+        var tBtns = $('polls-container').querySelectorAll('.btn-toggle-poll');
+        for (var tb = 0; tb < tBtns.length; tb++) {
+          tBtns[tb].onclick = function () {
+            var pid = this.getAttribute('data-pid');
+            for (var x = 0; x < state.polls.length; x++) {
+              if (state.polls[x].id === pid) {
+                state.polls[x].closed = !state.polls[x].closed;
+                showToast(state.polls[x].closed ? '투표가 마감되었어요.' : '투표가 다시 열렸어요!');
+                break;
+              }
+            }
+            saveState();
+            renderBoard();
+          };
+        }
+      }
+
+      // -------------------- TAB 4: ALBUM --------------------
+      function renderAlbum() {
+        var grid = $('album-grid');
+        var html = '';
+        for (var i = 0; i < state.photos.length; i++) {
+          var ph = state.photos[i];
+          html += '<button type="button" data-phid="' + ph.id + '" class="album-tile">' +
+            '<img src="' + ph.dataUrl + '" alt="' + esc(ph.caption) + '" />' +
+            '<span style="position:absolute; right:5px; bottom:5px; padding:2px 6px; border-radius:999px; background:rgba(0,0,0,0.55); color:#FFFFFF; font-size:10px; font-weight:700;">❤️ ' + (ph.likes || []).length + '</span></button>';
+        }
+        grid.innerHTML = html || '<div style="grid-column:1/4; text-align:center; padding:40px; font-size:12px; color:#A8A29E;">올라온 사진이 없어요.</div>';
+        var tiles = grid.querySelectorAll('.album-tile');
+        for (var j = 0; j < tiles.length; j++) {
+          tiles[j].onclick = function () { openPhotoViewer(this.getAttribute('data-phid')); };
+        }
+      }
+
+      function openPhotoViewer(phid) {
+        var ph = null;
+        for (var i = 0; i < state.photos.length; i++) {
+          if (state.photos[i].id === phid) { ph = state.photos[i]; break; }
+        }
+        if (!ph) return;
+        activePhotoId = phid;
+        $('pv-img').src = ph.dataUrl;
+        $('pv-author').textContent = ph.authorName || '가족';
+        $('pv-time').textContent = formatTime(ph.createdAt);
+        $('pv-caption').textContent = ph.caption || '가족 추억 사진';
+        $('pv-like-count').textContent = (ph.likes || []).length;
+
+        var cHtml = '';
+        var cmts = ph.comments || [];
+        for (var c = 0; c < cmts.length; c++) {
+          cHtml += '<div><strong style="color:#FDE68A;">' + esc(cmts[c].authorName) + '</strong> ' + esc(cmts[c].text) + '</div>';
+        }
+        $('pv-comments').innerHTML = cHtml || '<div style="color:rgba(255,255,255,0.45);">첫 댓글을 남겨보세요!</div>';
+        $('modal-photo-viewer').classList.remove('hidden');
+      }
+
+      // -------------------- TAB 5: PROFILE --------------------
+      function renderProfile() {
+        var me = getMe();
+        if (!me) return;
+        tempProfPhoto = me.photo || '';
+        tempProfAnnivs = (me.anniversaries || []).map(function (a) { return { id: a.id, title: a.title, date: a.date }; });
+
+        var av = $('prof-avatar-preview');
+        if (tempProfPhoto) {
+          av.innerHTML = '<img src="' + tempProfPhoto + '" alt="내 사진" />';
+        } else {
+          av.style.background = me.bg || '#FEF3C7';
+          av.textContent = me.emoji || '😊';
+        }
+        $('prof-display-name').textContent = me.name + ' (' + (me.role || '가족') + ')';
+        $('prof-name').value = me.name || '';
+        $('prof-status').value = me.statusMsg || '';
+        $('prof-phone').value = me.phone || '';
+        $('prof-birthday').value = me.birthday || '';
+        $('prof-gift').value = me.gift || '';
+        $('prof-gift-url').value = me.giftUrl || '';
+
+        function rmProfAnniv(idx) {
+          tempProfAnnivs.splice(idx, 1);
+          renderAnnivEditor('prof-anniv-list', tempProfAnnivs, rmProfAnniv);
+        }
+        renderAnnivEditor('prof-anniv-list', tempProfAnnivs, rmProfAnniv);
+
+        var opts = '';
+        for (var i = 0; i < state.members.length; i++) {
+          opts += '<option value="' + state.members[i].id + '">' + esc(state.members[i].name) + ' (' + esc(state.members[i].role || '가족') + ')</option>';
+        }
+        $('admin-pin-select').innerHTML = opts;
+        applySafeBottom(state.safeBottom || 24);
+      }
+
+      // -------------------- VIDEO CALL --------------------
+      function startVideoCall(title, emoji) {
+        $('vc-title').textContent = title || '가족 영상통화';
+        $('vc-peer-avatar').textContent = emoji || '📹';
+        $('vc-status').textContent = '연결 중...';
+        $('vc-timer').textContent = '00:00';
+        $('video-call-view').classList.remove('hidden');
+
+        vcMicMuted = false;
+        vcCamOff = false;
+        vcSec = 0;
+
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          navigator.mediaDevices.getUserMedia({ video: { facingMode: vcFacing }, audio: true })
+            .then(function (stream) {
+              vcStream = stream;
+              $('vc-local-video').srcObject = stream;
+              $('vc-local-video').classList.remove('hidden');
+              $('vc-local-fallback').classList.add('hidden');
+              $('vc-status').textContent = '가족 통화방 연결됨 (WebRTC)';
+            })
+            .catch(function () {
+              vcStream = null;
+              $('vc-local-video').classList.add('hidden');
+              $('vc-local-fallback').classList.remove('hidden');
+              $('vc-status').textContent = '통화 연결됨 (카메라 시뮬레이션 모드)';
+            });
+        } else {
+          $('vc-local-video').classList.add('hidden');
+          $('vc-local-fallback').classList.remove('hidden');
+          $('vc-status').textContent = '통화 연결됨 (카메라 시뮬레이션 모드)';
+        }
+
+        clearInterval(vcTimer);
+        vcTimer = setInterval(function () {
+          vcSec++;
+          var mm = String(Math.floor(vcSec / 60));
+          var ss = String(vcSec % 60);
+          if (mm.length < 2) mm = '0' + mm;
+          if (ss.length < 2) ss = '0' + ss;
+          $('vc-timer').textContent = mm + ':' + ss;
+        }, 1000);
+      }
+
+      function endVideoCall() {
+        clearInterval(vcTimer);
+        if (vcStream) {
+          var tracks = vcStream.getTracks();
+          for (var i = 0; i < tracks.length; i++) tracks[i].stop();
+          vcStream = null;
+        }
+        $('vc-local-video').srcObject = null;
+        $('video-call-view').classList.add('hidden');
+        showToast('영상통화가 종료되었습니다.');
+      }
+
+      // -------------------- EVENT BINDING --------------------
+      function bindEvents() {
+        // Close modals
+        var closeBtns = document.querySelectorAll('[data-close]');
+        for (var i = 0; i < closeBtns.length; i++) {
+          closeBtns[i].onclick = function () {
+            $(this.getAttribute('data-close')).classList.add('hidden');
+          };
+        }
+
+        // Step 1: Entry Code
+        $('btn-autofill-code').onclick = function () {
+          $('input-entry-code').value = ENTRY_CODE;
+          $('entry-code-error').classList.add('hidden');
+          showToast('입장 코드(okidoki2026)가 자동 입력되었어요! ✨');
+        };
+
+        function verifyCode() {
+          var code = ($('input-entry-code').value || '').trim().toLowerCase();
+          if (code === ENTRY_CODE) {
+            $('entry-code-error').classList.add('hidden');
+            $('onboard-step-1').classList.add('hidden');
+            $('onboard-step-2').classList.remove('hidden');
+            populateLoginMembers();
+            $('input-login-pin').value = '';
+            $('login-pin-error').classList.add('hidden');
+          } else {
+            $('entry-code-error').classList.remove('hidden');
+            showToast('입장 코드를 확인해 주세요. (기본 코드: okidoki2026)');
+          }
+        }
+
+        $('btn-verify-code').onclick = verifyCode;
+        $('input-entry-code').addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' && !e.isComposing) {
+            e.preventDefault();
+            verifyCode();
+          }
+        });
+
+        $('btn-quick-demo').onclick = function () {
+          enterApp(state.members[0].id);
+          showToast('오키도키 가족방에 입장했어요! 💛');
+        };
+
+        // Step 2: Existing vs New
+        $('btn-back-step1').onclick = function () {
+          $('onboard-step-2').classList.add('hidden');
+          $('onboard-step-1').classList.remove('hidden');
+        };
+
+        $('tab-login-existing').onclick = function () {
+          $('tab-login-existing').classList.add('active');
+          $('tab-register-new').classList.remove('active');
+          $('panel-login-existing').classList.remove('hidden');
+          $('panel-register-new').classList.add('hidden');
+        };
+
+        $('tab-register-new').onclick = function () {
+          $('tab-register-new').classList.add('active');
+          $('tab-login-existing').classList.remove('active');
+          $('panel-register-new').classList.remove('hidden');
+          $('panel-login-existing').classList.add('hidden');
+          renderAnnivEditor('reg-anniv-list', tempRegAnnivs, rmRegAnniv);
+        };
+
+        function rmRegAnniv(idx) {
+          tempRegAnnivs.splice(idx, 1);
+          renderAnnivEditor('reg-anniv-list', tempRegAnnivs, rmRegAnniv);
+        }
+
+        $('btn-reg-add-anniv').onclick = function () {
+          var t = $('reg-anniv-title').value.trim();
+          var d = $('reg-anniv-date').value;
+          if (!t || !d) return showToast('기념일 이름과 날짜를 모두 입력해 주세요.');
+          tempRegAnnivs.push({ id: 'a_' + Date.now(), title: t, date: d });
+          $('reg-anniv-title').value = '';
+          $('reg-anniv-date').value = '';
+          renderAnnivEditor('reg-anniv-list', tempRegAnnivs, rmRegAnniv);
+        };
+
+        function submitLogin() {
+          var mid = $('select-login-member').value;
+          var pin = ($('input-login-pin').value || '').trim();
+          var m = getMember(mid);
+          if (m && m.pin === pin) {
+            $('login-pin-error').classList.add('hidden');
+            enterApp(m.id);
+            showToast(m.name + '님, 환영합니다! 💛');
+          } else {
+            $('login-pin-error').classList.remove('hidden');
+          }
+        }
+        $('btn-submit-login').onclick = submitLogin;
+        $('input-login-pin').addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' && !e.isComposing) submitLogin();
+        });
+
+        $('panel-register-new').onsubmit = function (e) {
+          e.preventDefault();
+          var name = $('reg-name').value.trim();
+          var pin = $('reg-pin').value.trim();
+          if (!name) return showToast('이름을 입력해 주세요.');
+          if (!/^\d{4}$/.test(pin)) return showToast('비밀번호는 숫자 4자리로 입력해 주세요.');
+          var nm = {
+            id: 'm_' + Date.now(),
+            name: name,
+            role: $('reg-role').value.trim() || '가족',
+            emoji: '😊',
+            bg: '#FEF3C7',
+            photo: '',
+            phone: $('reg-phone').value.trim(),
+            birthday: $('reg-birthday').value,
+            anniversaries: tempRegAnnivs.slice(),
+            gift: $('reg-gift').value.trim(),
+            giftUrl: $('reg-gift-url').value.trim(),
+            pin: pin,
+            statusMsg: '새로 합류했어요! 반가워요 👋',
+            updatedAt: Date.now()
+          };
+          state.members.push(nm);
+          if (state.rooms[0]) state.rooms[0].memberIds.push(nm.id);
+          tempRegAnnivs = [];
+          saveState();
+          enterApp(nm.id);
+          showToast(name + '님, 가족방 가입 완료! 🎉');
+        };
+
+        // Bottom Nav
+        var navBtns = document.querySelectorAll('.nav-btn');
+        for (var n = 0; n < navBtns.length; n++) {
+          navBtns[n].onclick = function () {
+            switchTab(this.getAttribute('data-tab'));
+          };
+        }
+
+        // Friend Search
+        $('friend-search').oninput = renderFriends;
+
+        // Chat Room
+        $('btn-close-chat').onclick = function () {
+          activeRoomId = null;
+          $('chat-room-view').classList.add('hidden');
+          renderChats();
+        };
+        $('btn-send-message').onclick = sendChatMessage;
+        $('chat-text-input').addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' && !e.isComposing) {
+            e.preventDefault();
+            sendChatMessage();
+          }
+        });
+
+        $('chat-photo-input').onchange = function (e) {
+          var file = e.target.files[0];
+          if (!file || !activeRoomId) return;
+          var me = getMe();
+          resizeImage(file, 720, function (dataUrl) {
+            var ts = Date.now();
+            var roomTitle = '가족방';
+            for (var x = 0; x < state.rooms.length; x++) {
+              if (state.rooms[x].id === activeRoomId) {
+                roomTitle = state.rooms[x].title;
+                state.rooms[x].messages.push({ id: 'msg_' + ts, senderId: me.id, type: 'image', imageUrl: dataUrl, text: '사진', ts: ts });
+                break;
+              }
+            }
+            state.photos.unshift({ id: 'ph_' + ts, dataUrl: dataUrl, caption: roomTitle + ' 공유 사진', authorName: me.name, createdAt: ts, likes: [], comments: [] });
+            saveState();
+            renderMessages(true);
+            showToast('사진을 전송했고 사진첩에도 저장했어요! 📸');
+          });
+          e.target.value = '';
+        };
+
+        $('btn-start-chat-videocall').onclick = function () {
+          var me = getMe();
+          var title = '가족 영상통화';
+          for (var x = 0; x < state.rooms.length; x++) {
+            if (state.rooms[x].id === activeRoomId) {
+              title = getRoomInfo(state.rooms[x]).title;
+              state.rooms[x].messages.push({ id: 'msg_c_' + Date.now(), senderId: me.id, type: 'call', text: '영상통화', ts: Date.now() });
+              break;
+            }
+          }
+          saveState();
+          renderMessages(true);
+          startVideoCall(title, '📹');
+        };
+
+        $('btn-create-chat').onclick = function () {
+          var me = getMe();
+          var chks = document.querySelectorAll('.new-chat-chk:checked');
+          var ids = [];
+          for (var x = 0; x < chks.length; x++) ids.push(chks[x].value);
+          if (!ids.length) return showToast('대화할 가족을 1명 이상 선택해 주세요.');
+          $('modal-new-chat').classList.add('hidden');
+          if (ids.length === 1) {
+            openDirectChat(ids[0]);
+            return;
+          }
+          var title = $('new-chat-title').value.trim() || '새 가족 단톡방';
+          var nr = { id: 'room_' + Date.now(), title: title, isGroup: true, memberIds: [me.id].concat(ids), unread: 0, messages: [] };
+          state.rooms.unshift(nr);
+          saveState();
+          renderChats();
+          openChatRoom(nr.id);
+        };
+
+        // Board
+        $('subtab-notices').onclick = function () { activeBoardTab = 'notices'; renderBoard(); };
+        $('subtab-polls').onclick = function () { activeBoardTab = 'polls'; renderBoard(); };
+
+        $('form-new-notice').onsubmit = function (e) {
+          e.preventDefault();
+          var me = getMe();
+          state.notices.unshift({
+            id: 'n_' + Date.now(),
+            title: $('notice-title').value.trim(),
+            body: $('notice-body').value.trim(),
+            place: $('notice-place').value.trim(),
+            pinned: $('notice-pinned').checked,
+            authorName: me ? (me.name + ' (' + (me.role || '가족') + ')') : '가족',
+            createdAt: Date.now(),
+            readBy: me ? [me.id] : []
+          });
+          saveState();
+          e.target.reset();
+          $('modal-new-notice').classList.add('hidden');
+          activeBoardTab = 'notices';
+          renderBoard();
+          showToast('가족 공지가 등록되었어요! 📢');
+        };
+
+        $('btn-add-poll-opt').onclick = function () {
+          var wrap = $('poll-options-inputs');
+          var inp = document.createElement('input');
+          inp.type = 'text';
+          inp.placeholder = '항목 ' + (wrap.children.length + 1);
+          inp.className = 'input-field poll-opt-input';
+          wrap.appendChild(inp);
+        };
+
+        $('form-new-poll').onsubmit = function (e) {
+          e.preventDefault();
+          var me = getMe();
+          var inputs = document.querySelectorAll('.poll-opt-input');
+          var opts = [];
+          for (var x = 0; x < inputs.length; x++) {
+            var v = inputs[x].value.trim();
+            if (v) opts.push({ id: 'o_' + Date.now() + '_' + x, text: v, votes: [] });
+          }
+          if (opts.length < 2) return showToast('항목을 2개 이상 입력해 주세요.');
+          state.polls.unshift({
+            id: 'p_' + Date.now(),
+            question: $('poll-question').value.trim(),
+            multi: $('poll-multi').checked,
+            closed: false,
+            authorName: me ? me.name : '가족',
+            createdAt: Date.now(),
+            options: opts
+          });
+          saveState();
+          e.target.reset();
+          $('modal-new-poll').classList.add('hidden');
+          activeBoardTab = 'polls';
+          renderBoard();
+          showToast('새 가족 투표가 시작되었어요! 📊');
+        };
+
+        // Album
+        $('album-upload-input').onchange = function (e) {
+          var file = e.target.files[0];
+          if (!file) return;
+          var me = getMe();
+          resizeImage(file, 720, function (dataUrl) {
+            state.photos.unshift({
+              id: 'ph_' + Date.now(),
+              dataUrl: dataUrl,
+              caption: (me ? me.name : '가족') + '님이 올린 사진',
+              authorName: me ? me.name : '가족',
+              createdAt: Date.now(),
+              likes: [],
+              comments: []
+            });
+            saveState();
+            renderAlbum();
+            $('header-badge').textContent = state.photos.length;
+            showToast('사진첩에 사진을 올렸어요! 🖼️');
+          });
+          e.target.value = '';
+        };
+
+        $('pv-btn-like').onclick = function () {
+          var me = getMe();
+          if (!me || !activePhotoId) return;
+          for (var x = 0; x < state.photos.length; x++) {
+            if (state.photos[x].id === activePhotoId) {
+              var likes = state.photos[x].likes || [];
+              var idx = likes.indexOf(me.id);
+              if (idx >= 0) likes.splice(idx, 1); else likes.push(me.id);
+              state.photos[x].likes = likes;
+              break;
+            }
+          }
+          saveState();
+          openPhotoViewer(activePhotoId);
+          renderAlbum();
+        };
+
+        $('pv-comment-form').onsubmit = function (e) {
+          e.preventDefault();
+          var me = getMe();
+          var txt = $('pv-comment-input').value.trim();
+          if (!me || !activePhotoId || !txt) return;
+          for (var x = 0; x < state.photos.length; x++) {
+            if (state.photos[x].id === activePhotoId) {
+              state.photos[x].comments = state.photos[x].comments || [];
+              state.photos[x].comments.push({ authorName: me.name, text: txt });
+              break;
+            }
+          }
+          $('pv-comment-input').value = '';
+          saveState();
+          openPhotoViewer(activePhotoId);
+        };
+
+        // Profile
+        $('prof-photo-input').onchange = function (e) {
+          var file = e.target.files[0];
+          if (!file) return;
+          resizeImage(file, 300, function (dataUrl) {
+            tempProfPhoto = dataUrl;
+            $('prof-avatar-preview').innerHTML = '<img src="' + dataUrl + '" />';
+          });
+          e.target.value = '';
+        };
+
+        $('btn-cycle-emoji').onclick = function () {
+          var me = getMe();
+          if (!me) return;
+          tempProfPhoto = '';
+          me.photo = '';
+          var idx = EMOJI_CHOICES.indexOf(me.emoji);
+          me.emoji = EMOJI_CHOICES[(idx + 1) % EMOJI_CHOICES.length];
+          $('prof-avatar-preview').innerHTML = '';
+          $('prof-avatar-preview').textContent = me.emoji;
+          showToast('기본 아바타 이모지가 변경되었어요!');
+        };
+
+        function rmProfAnniv(idx) {
+          tempProfAnnivs.splice(idx, 1);
+          renderAnnivEditor('prof-anniv-list', tempProfAnnivs, rmProfAnniv);
+        }
+
+        $('btn-prof-add-anniv').onclick = function () {
+          var t = $('prof-anniv-title').value.trim();
+          var d = $('prof-anniv-date').value;
+          if (!t || !d) return showToast('기념일 이름과 날짜를 모두 입력해 주세요.');
+          tempProfAnnivs.push({ id: 'a_' + Date.now(), title: t, date: d });
+          $('prof-anniv-title').value = '';
+          $('prof-anniv-date').value = '';
+          renderAnnivEditor('prof-anniv-list', tempProfAnnivs, rmProfAnniv);
+        };
+
+        $('profile-edit-form').onsubmit = function (e) {
+          e.preventDefault();
+          var me = getMe();
+          if (!me) return;
+          me.name = $('prof-name').value.trim() || me.name;
+          me.statusMsg = $('prof-status').value.trim();
+          me.phone = $('prof-phone').value.trim();
+          me.birthday = $('prof-birthday').value;
+          me.anniversaries = tempProfAnnivs.slice();
+          me.gift = $('prof-gift').value.trim();
+          me.giftUrl = $('prof-gift-url').value.trim();
+          if (tempProfPhoto) me.photo = tempProfPhoto;
+          me.updatedAt = Date.now();
+          saveState();
+          renderProfile();
+          showToast('프로필이 저장되었어요! ✨');
+        };
+
+        // App Icon Actions
+        $('btn-download-app-icon').onclick = downloadIconPng;
+        $('btn-modal-download-icon').onclick = downloadIconPng;
+        $('btn-open-icon-modal').onclick = function () {
+          if (!generatedIconPng) setupPwaIcon();
+          $('modal-icon-preview').classList.remove('hidden');
+        };
+
+        // Bottom Padding Buttons
+        var padBtns = document.querySelectorAll('.pad-btn');
+        for (var pb = 0; pb < padBtns.length; pb++) {
+          padBtns[pb].onclick = function () {
+            applySafeBottom(Number(this.getAttribute('data-pad')));
+            showToast('하단 메뉴 여백이 적용되었어요! 📱');
+          };
+        }
+
+        // Invite Copy, Admin PIN Reset, Logout
+        $('btn-copy-invite').onclick = function () {
+          copyText(ENTRY_CODE);
+          showToast('가족 입장 코드(okidoki2026)가 복사되었어요! 📋');
+        };
+
+        $('btn-do-reset-pin').onclick = function () {
+          var target = getMember($('admin-pin-select').value);
+          if (!target) return;
+          target.pin = '0000';
+          saveState();
+          showToast(target.name + '님의 PIN이 0000으로 초기화되었어요.');
+        };
+
+        $('btn-logout').onclick = function () {
+          state.currentUserId = null;
+          saveState();
+          showOnboarding();
+          showToast('로그아웃되었습니다.');
+        };
+
+        // Video Call Controls
+        $('vc-btn-mic').onclick = function () {
+          vcMicMuted = !vcMicMuted;
+          if (vcStream) vcStream.getAudioTracks().forEach(function (t) { t.enabled = !vcMicMuted; });
+          showToast(vcMicMuted ? '마이크 꺼짐 🔇' : '마이크 켜짐 🎙️');
+        };
+        $('vc-btn-cam').onclick = function () {
+          vcCamOff = !vcCamOff;
+          if (vcStream) vcStream.getVideoTracks().forEach(function (t) { t.enabled = !vcCamOff; });
+          showToast(vcCamOff ? '카메라 꺼짐 🚫' : '카메라 켜짐 📷');
+        };
+        $('vc-btn-flip').onclick = function () {
+          vcFacing = vcFacing === 'user' ? 'environment' : 'user';
+          showToast('카메라 방향을 전환했어요 🔄');
+        };
+        $('vc-btn-end').onclick = endVideoCall;
+      }
+
+      // -------------------- Bootstrap --------------------
+      function init() {
+        syncAppHeight();
+        window.addEventListener('resize', syncAppHeight);
+        if (window.visualViewport) {
+          window.visualViewport.addEventListener('resize', syncAppHeight);
+          window.visualViewport.addEventListener('scroll', syncAppHeight);
+        }
+
+        loadState();
+        bindEvents();
+        applySafeBottom(state.safeBottom || 24);
+        setupPwaIcon();
+
+        if (state.currentUserId && getMe()) {
+          enterApp(state.currentUserId);
+        } else {
+          showOnboarding();
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
