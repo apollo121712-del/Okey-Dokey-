@@ -1,0 +1,2243 @@
+```html
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="오키도키" />
+  <meta name="theme-color" content="#FFF8E1" />
+  <link id="pwa-favicon" rel="icon" type="image/png" href="" />
+  <link id="pwa-apple-icon" rel="apple-touch-icon" href="" />
+  <link id="pwa-manifest" rel="manifest" href="" />
+  <title>오키도키 - 우리 가족 메신저</title>
+  <style>
+    :root {
+      --app-height: 100dvh;
+      --safe-bottom: 24px;
+      --cream: #FFFDF8;
+      --warm: #FFF8E1;
+      --yellow: #FEE500;
+      --yellow-dark: #F0D600;
+      --brown: #3B1E1E;
+      --coral: #FF6B6B;
+      --chatbg: #BACEE0;
+      --text: #222222;
+      --muted: #78716C;
+      --border: #E7E5E4;
+      --surface: #FFFFFF;
+      --soft: #F5F5F4;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: var(--app-height, 100dvh);
+      overflow: hidden;
+      background: #E8E3D9;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Pretendard", "Inter", sans-serif;
+      overscroll-behavior: none;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      background: none;
+      padding: 0;
+      color: inherit;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Mobile App Shell */
+    #app-shell {
+      position: fixed;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 480px;
+      height: var(--app-height, 100dvh);
+      background: var(--cream);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.14);
+    }
+
+    @media (max-width: 480px) {
+      #app-shell {
+        left: 0;
+        transform: none;
+        max-width: 100%;
+        box-shadow: none;
+      }
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Safe Area Padding */
+    .safe-top {
+      padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+    }
+    .safe-bottom {
+      padding-bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--safe-bottom, 24px)) + 8px);
+    }
+
+    /* Common UI Helpers */
+    .card {
+      background: var(--surface);
+      border: 1px solid #ECE7DF;
+      border-radius: 20px;
+      padding: 16px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 13px 16px;
+      border-radius: 16px;
+      background: var(--yellow);
+      color: var(--brown);
+      font-weight: 800;
+      font-size: 14px;
+      transition: transform 0.1s, background 0.15s;
+    }
+    .btn-primary:active { transform: scale(0.98); background: var(--yellow-dark); }
+
+    .btn-dark {
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 16px;
+      background: #292524;
+      color: #FFFFFF;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .btn-dark:active { transform: scale(0.98); }
+
+    .btn-soft {
+      padding: 9px 12px;
+      border-radius: 12px;
+      background: var(--soft);
+      color: #44403C;
+      font-weight: 700;
+      font-size: 12px;
+    }
+
+    .btn-amber {
+      padding: 9px 12px;
+      border-radius: 12px;
+      background: #FEF3C7;
+      color: #78350F;
+      font-weight: 800;
+      font-size: 12px;
+    }
+
+    .input-field {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 14px;
+      background: #FAF9F6;
+      border: 1px solid #E2DDD5;
+      font-size: 14px;
+      color: var(--text);
+      outline: none;
+    }
+    .input-field:focus {
+      border-color: #F59E0B;
+      background: #FFFFFF;
+    }
+
+    .label-xs {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: #57534E;
+      margin-bottom: 6px;
+    }
+
+    /* Onboarding Overlay */
+    #onboarding-view {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      background: var(--warm);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+
+    .onboard-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 24px 20px;
+      min-height: 100%;
+    }
+
+    .icon-box-lg {
+      width: 96px;
+      height: 96px;
+      border-radius: 26px;
+      overflow: hidden;
+      border: 2px solid #F3D999;
+      background: #FFF8E1;
+      box-shadow: 0 8px 20px rgba(74, 59, 50, 0.12);
+      margin: 0 auto 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .icon-box-sm {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      overflow: hidden;
+      border: 1px solid #F3D999;
+      background: #FFF8E1;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .icon-box-md {
+      width: 88px;
+      height: 88px;
+      border-radius: 22px;
+      overflow: hidden;
+      border: 2px solid #F3D999;
+      background: #FFF8E1;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .seg-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: #F3E8C8;
+      padding: 4px;
+      border-radius: 14px;
+      margin-bottom: 14px;
+    }
+    .seg-btn {
+      padding: 10px 8px;
+      border-radius: 11px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #78716C;
+    }
+    .seg-btn.active {
+      background: #FFFFFF;
+      color: #1C1917;
+      font-weight: 800;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+    }
+
+    /* Main Shell */
+    #main-app {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    #main-header {
+      flex-shrink: 0;
+      padding-left: 16px;
+      padding-right: 16px;
+      padding-bottom: 12px;
+      background: rgba(255, 255, 255, 0.96);
+      border-bottom: 1px solid #ECE7DF;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    #tab-content {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .tab-section {
+      padding: 14px 16px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Bottom Navigation */
+    #bottom-nav {
+      flex-shrink: 0;
+      background: #FFFFFF;
+      border-top: 1px solid #E7E5E4;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      padding-top: 8px;
+    }
+
+    .nav-btn {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 4px 2px;
+      color: #A8A29E;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .nav-btn.active {
+      color: var(--brown);
+      font-weight: 800;
+    }
+    .nav-icon { font-size: 20px; line-height: 1; }
+
+    .badge-red {
+      position: absolute;
+      top: 0;
+      right: 12px;
+      min-width: 17px;
+      height: 17px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--coral);
+      color: #FFFFFF;
+      font-size: 10px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Avatar */
+    .avatar {
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+    }
+    .avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Horizontal Strips */
+    .h-strip {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .upcoming-card {
+      flex-shrink: 0;
+      width: 168px;
+      text-align: left;
+      padding: 12px;
+      border-radius: 18px;
+      background: #FFFFFF;
+      border: 1px solid #F3E2B8;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+    }
+
+    .dday-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 800;
+      background: #FDE68A;
+      color: var(--brown);
+    }
+    .dday-pill.urgent {
+      background: var(--coral);
+      color: #FFFFFF;
+    }
+
+    /* Chat Room Full-Screen Overlay */
+    #chat-room-view {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      background: var(--chatbg);
+      overflow: hidden;
+    }
+
+    #chat-header {
+      flex-shrink: 0;
+      padding-left: 12px;
+      padding-right: 12px;
+      padding-bottom: 10px;
+      background: rgba(186, 206, 224, 0.96);
+      border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    #chat-messages {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    #chat-input-bar {
+      flex-shrink: 0;
+      background: #FFFFFF;
+      border-top: 1px solid #E5E7EB;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .bubble-me {
+      background: var(--yellow);
+      color: #291B1B;
+      border-radius: 16px 4px 16px 16px;
+      padding: 9px 13px;
+      font-size: 13.5px;
+      line-height: 1.45;
+      max-width: 245px;
+      word-break: break-word;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+    .bubble-other {
+      background: #FFFFFF;
+      color: #1F2937;
+      border-radius: 4px 16px 16px 16px;
+      padding: 9px 13px;
+      font-size: 13.5px;
+      line-height: 1.45;
+      max-width: 245px;
+      word-break: break-word;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      background: rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+    }
+    @media (min-width: 481px) {
+      .modal-backdrop { align-items: center; }
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 400px;
+      background: #FFFFFF;
+      border-radius: 24px;
+      padding: 18px;
+      max-height: 85dvh;
+      overflow-y: auto;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.25);
+    }
+
+    /* Video Call Overlay */
+    #video-call-view {
+      position: absolute;
+      inset: 0;
+      z-index: 70;
+      background: linear-gradient(160deg, #1E293B 0%, #0F172A 100%);
+      color: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 20px;
+    }
+
+    /* Photo Grid */
+    .album-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .album-tile {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #E7E5E4;
+    }
+    .album-tile img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Toast */
+    #toast {
+      position: absolute;
+      left: 50%;
+      bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--safe-bottom, 24px)) + 76px);
+      transform: translateX(-50%);
+      z-index: 90;
+      background: rgba(28, 25, 23, 0.92);
+      color: #FFFFFF;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      max-width: 88%;
+      text-align: center;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+      pointer-events: none;
+    }
+
+    .saveable-img {
+      -webkit-touch-callout: default !important;
+      -webkit-user-select: auto !important;
+      user-select: auto !important;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .row-center { display: flex; align-items: center; gap: 10px; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <div id="app-shell">
+
+    <!-- ==================== 1. ONBOARDING / LOGIN OVERLAY ==================== -->
+    <div id="onboarding-view" class="no-scrollbar">
+      <!-- Step 1: Entry Code -->
+      <div id="onboard-step-1" class="onboard-wrap safe-top safe-bottom">
+        <div style="text-align:center; padding-top:20px;">
+          <div class="icon-box-lg">
+            <!-- Inline SVG #1: Usagi & Hachiware (96x96) -->
+            <svg viewBox="0 0 512 512" width="96" height="96" aria-label="오키도키 우사기 하치와레 아이콘">
+              <defs>
+                <linearGradient id="okiBg1" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#FFFDF2" />
+                  <stop offset="55%" stop-color="#FFF5D1" />
+                  <stop offset="100%" stop-color="#FFE8B6" />
+                </linearGradient>
+                <clipPath id="catClip1"><ellipse cx="348" cy="280" rx="94" ry="82" /></clipPath>
+              </defs>
+              <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#okiBg1)" stroke="#F5DA99" stroke-width="14" />
+              <path d="M256 80 C238 64 236 86 256 98 C276 86 274 64 256 80 Z" fill="#FF8FA3" />
+              <circle cx="80" cy="92" r="9" fill="#6EC1E4" />
+              <circle cx="432" cy="96" r="8" fill="#FFB7C5" />
+              <!-- Usagi (Left) -->
+              <g stroke="#4A3B32" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+                <g transform="translate(126,146) rotate(-9)">
+                  <ellipse cx="0" cy="0" rx="26" ry="74" fill="#FFF0B3" />
+                  <ellipse cx="0" cy="8" rx="12" ry="46" fill="#FFB7C5" stroke="none" />
+                </g>
+                <g transform="translate(198,142) rotate(9)">
+                  <ellipse cx="0" cy="0" rx="26" ry="74" fill="#FFF0B3" />
+                  <ellipse cx="0" cy="8" rx="12" ry="46" fill="#FFB7C5" stroke="none" />
+                </g>
+                <ellipse cx="164" cy="380" rx="78" ry="60" fill="#FFF0B3" />
+                <ellipse cx="164" cy="278" rx="96" ry="84" fill="#FFF0B3" />
+              </g>
+              <ellipse cx="108" cy="296" rx="18" ry="11" fill="#FFB7C5" />
+              <ellipse cx="220" cy="296" rx="18" ry="11" fill="#FFB7C5" />
+              <circle cx="132" cy="274" r="10" fill="#4A3B32" />
+              <circle cx="196" cy="274" r="10" fill="#4A3B32" />
+              <circle cx="129" cy="270" r="3.5" fill="#FFFFFF" />
+              <circle cx="193" cy="270" r="3.5" fill="#FFFFFF" />
+              <path d="M148 292 Q156 305 164 294 Q172 305 180 292" fill="none" stroke="#4A3B32" stroke-width="7.5" stroke-linecap="round" />
+              <!-- Hachiware (Right) -->
+              <g stroke="#4A3B32" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M268 228 Q260 158 310 192 Z" fill="#6EC1E4" />
+                <path d="M428 228 Q436 158 386 192 Z" fill="#6EC1E4" />
+                <ellipse cx="348" cy="380" rx="78" ry="60" fill="#FFFFFF" />
+                <ellipse cx="348" cy="280" rx="94" ry="82" fill="#FFFFFF" />
+              </g>
+              <path d="M240 182 L456 182 L456 258 Q388 246 348 210 Q308 246 240 258 Z" fill="#6EC1E4" clip-path="url(#catClip1)" />
+              <ellipse cx="348" cy="280" rx="94" ry="82" fill="none" stroke="#4A3B32" stroke-width="11" />
+              <ellipse cx="292" cy="298" rx="18" ry="11" fill="#FFB7C5" />
+              <ellipse cx="404" cy="298" rx="18" ry="11" fill="#FFB7C5" />
+              <circle cx="316" cy="276" r="10" fill="#4A3B32" />
+              <circle cx="380" cy="276" r="10" fill="#4A3B32" />
+              <circle cx="313" cy="272" r="3.5" fill="#FFFFFF" />
+              <circle cx="377" cy="272" r="3.5" fill="#FFFFFF" />
+              <path d="M332 294 Q340 307 348 296 Q356 307 364 294" fill="none" stroke="#4A3B32" stroke-width="7.5" stroke-linecap="round" />
+              <!-- OKIDOKI Badge -->
+              <rect x="146" y="424" width="220" height="48" rx="24" fill="rgba(255,255,255,0.94)" stroke="#F2C96B" stroke-width="5" />
+              <text x="256" y="456" text-anchor="middle" font-size="27" font-weight="900" fill="#4A3B32" font-family="sans-serif">OKIDOKI</text>
+            </svg>
+          </div>
+          <h1 style="margin:0; font-size:26px; font-weight:900; color:#1C1917;">오키도키</h1>
+          <p style="margin:6px 0 0; font-size:13.5px; color:#78716C;">우리 가족만의 따뜻한 비밀 메신저</p>
+        </div>
+
+        <div class="card" style="display:flex; flex-direction:column; gap:14px; margin:20px 0;">
+          <div>
+            <div class="row-between" style="margin-bottom:6px;">
+              <label for="input-entry-code" class="label-xs" style="margin:0;">가족 입장 코드</label>
+              <button type="button" id="btn-autofill-code" class="btn-amber" style="padding:5px 10px; border-radius:999px; font-size:11px;">
+                코드 자동입력
+              </button>
+            </div>
+            <input id="input-entry-code" type="text" autocomplete="off" placeholder="예: okidoki2026" class="input-field" />
+            <p id="entry-code-error" class="hidden" style="margin:6px 0 0; font-size:12px; font-weight:700; color:#FF6B6B;">
+              입장 코드가 일치하지 않습니다. (기본 코드: okidoki2026)
+            </p>
+          </div>
+
+          <button type="button" id="btn-verify-code" class="btn-primary">입장하기</button>
+
+          <div style="display:flex; align-items:center; gap:10px; color:#A8A29E; font-size:11px; font-weight:700;">
+            <div style="flex:1; height:1px; background:#E7E5E4;"></div>
+            <span>또는</span>
+            <div style="flex:1; height:1px; background:#E7E5E4;"></div>
+          </div>
+
+          <button type="button" id="btn-quick-demo" class="btn-dark">
+            ⚡ 빠른 체험으로 바로 입장 (나 / 지환)
+          </button>
+        </div>
+
+        <p style="text-align:center; font-size:11.5px; color:#78716C; margin:0;">
+          가족 전용 프라이빗 공간 · 기본 코드: <strong>okidoki2026</strong>
+        </p>
+      </div>
+
+      <!-- Step 2: Member Select / Signup -->
+      <div id="onboard-step-2" class="hidden onboard-wrap safe-top safe-bottom" style="justify-content:flex-start; gap:14px;">
+        <div class="row-between">
+          <button type="button" id="btn-back-step1" class="btn-soft">← 뒤로</button>
+          <span class="btn-amber" style="border-radius:999px; font-size:11px;">가족 인증 완료 ✓</span>
+        </div>
+
+        <div class="seg-tabs">
+          <button type="button" id="tab-login-existing" class="seg-btn active">기존 가족 로그인</button>
+          <button type="button" id="tab-register-new" class="seg-btn">신규 가족 가입</button>
+        </div>
+
+        <!-- Tab A: Existing Member Login -->
+        <div id="panel-login-existing" class="card" style="display:flex; flex-direction:column; gap:14px;">
+          <div>
+            <label for="select-login-member" class="label-xs">내 이름 선택</label>
+            <select id="select-login-member" class="input-field"></select>
+          </div>
+          <div>
+            <div class="row-between" style="margin-bottom:6px;">
+              <label for="input-login-pin" class="label-xs" style="margin:0;">4자리 비밀번호 (PIN)</label>
+              <span style="font-size:11px; color:#A8A29E;">샘플 기본값: 1234</span>
+            </div>
+            <input id="input-login-pin" type="password" inputmode="numeric" maxlength="4" placeholder="숫자 4자리 입력" class="input-field" style="text-align:center; letter-spacing:8px; font-size:18px; font-weight:800;" />
+            <p id="login-pin-error" class="hidden" style="margin:6px 0 0; font-size:12px; font-weight:700; color:#FF6B6B; text-align:center;">
+              비밀번호가 맞지 않습니다. 다시 확인해 주세요.
+            </p>
+          </div>
+          <button type="button" id="btn-submit-login" class="btn-primary">오키도키 로그인</button>
+        </div>
+
+        <!-- Tab B: New Member Signup -->
+        <form id="panel-register-new" class="hidden card" style="display:flex; flex-direction:column; gap:12px;">
+          <div class="grid-2">
+            <div>
+              <label class="label-xs">이름 *</label>
+              <input id="reg-name" type="text" required placeholder="예: 김민지" class="input-field" />
+            </div>
+            <div>
+              <label class="label-xs">호칭</label>
+              <input id="reg-role" type="text" placeholder="예: 둘째 딸" class="input-field" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label class="label-xs">전화번호</label>
+              <input id="reg-phone" type="tel" placeholder="010-0000-0000" class="input-field" />
+            </div>
+            <div>
+              <label class="label-xs">생일</label>
+              <input id="reg-birthday" type="date" class="input-field" />
+            </div>
+          </div>
+
+          <div style="background:#FAF9F6; border:1px solid #E7E5E4; border-radius:14px; padding:10px; display:flex; flex-direction:column; gap:8px;">
+            <span class="label-xs" style="margin:0;">🎉 기념일 (여러 개 추가 가능)</span>
+            <div id="reg-anniv-list" style="display:flex; flex-direction:column; gap:6px;"></div>
+            <div style="display:flex; gap:6px;">
+              <input id="reg-anniv-title" type="text" placeholder="기념일 이름" class="input-field" style="padding:8px 10px; font-size:12px;" />
+              <input id="reg-anniv-date" type="date" class="input-field" style="width:130px; padding:8px 6px; font-size:12px;" />
+              <button type="button" id="btn-reg-add-anniv" class="btn-amber" style="flex-shrink:0;">+ 추가</button>
+            </div>
+          </div>
+
+          <div>
+            <label class="label-xs">🎁 받고 싶은 선물</label>
+            <input id="reg-gift" type="text" placeholder="예: 무선 이어폰, 케이크" class="input-field" />
+          </div>
+          <div>
+            <label class="label-xs">🔗 선물 쇼핑몰 링크 (선택)</label>
+            <input id="reg-gift-url" type="url" placeholder="https://..." class="input-field" />
+          </div>
+          <div>
+            <label class="label-xs">🔑 4자리 로그인 비밀번호 (PIN) *</label>
+            <input id="reg-pin" type="password" inputmode="numeric" maxlength="4" required placeholder="숫자 4자리" class="input-field" />
+          </div>
+          <button type="submit" class="btn-primary">가족 등록하고 시작하기</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== 2. MAIN APP SHELL ==================== -->
+    <div id="main-app">
+      <!-- Top Header -->
+      <header id="main-header" class="safe-top">
+        <div class="row-center" style="min-width:0; gap:8px;">
+          <div class="icon-box-sm">
+            <!-- Inline SVG #2: Usagi & Hachiware (36x36) -->
+            <svg viewBox="0 0 512 512" width="36" height="36" aria-label="오키도키 아이콘">
+              <defs>
+                <clipPath id="catClip2"><ellipse cx="348" cy="280" rx="94" ry="82" /></clipPath>
+              </defs>
+              <rect x="8" y="8" width="496" height="496" rx="112" fill="#FFF6D6" stroke="#F5DA99" stroke-width="14" />
+              <g stroke="#4A3B32" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+                <ellipse cx="126" cy="146" rx="26" ry="74" fill="#FFF0B3" transform="rotate(-9 126 146)" />
+                <ellipse cx="198" cy="142" rx="26" ry="74" fill="#FFF0B3" transform="rotate(9 198 142)" />
+                <ellipse cx="164" cy="278" rx="96" ry="84" fill="#FFF0B3" />
+                <path d="M268 228 Q260 158 310 192 Z" fill="#6EC1E4" />
+                <path d="M428 228 Q436 158 386 192 Z" fill="#6EC1E4" />
+                <ellipse cx="348" cy="280" rx="94" ry="82" fill="#FFFFFF" />
+              </g>
+              <path d="M240 182 L456 182 L456 258 Q388 246 348 210 Q308 246 240 258 Z" fill="#6EC1E4" clip-path="url(#catClip2)" />
+              <ellipse cx="348" cy="280" rx="94" ry="82" fill="none" stroke="#4A3B32" stroke-width="14" />
+              <circle cx="132" cy="274" r="12" fill="#4A3B32" />
+              <circle cx="196" cy="274" r="12" fill="#4A3B32" />
+              <circle cx="316" cy="276" r="12" fill="#4A3B32" />
+              <circle cx="380" cy="276" r="12" fill="#4A3B32" />
+            </svg>
+          </div>
+          <div style="display:flex; align-items:baseline; gap:6px; min-width:0;">
+            <span style="font-size:13px; font-weight:900; color:#92400E;">오키도키</span>
+            <span style="color:#D6D3D1;">·</span>
+            <h2 id="header-title" class="truncate" style="margin:0; font-size:17px; font-weight:900;">친구</h2>
+            <span id="header-badge" style="font-size:12px; font-weight:700; color:#A8A29E;">10</span>
+          </div>
+        </div>
+        <div id="header-actions" style="display:flex; align-items:center; gap:6px; flex-shrink:0;"></div>
+      </header>
+
+      <!-- Tab Content -->
+      <main id="tab-content" class="no-scrollbar">
+
+        <!-- TAB 1: FRIENDS -->
+        <section id="view-friends" class="tab-section">
+          <input id="friend-search" type="text" placeholder="🔍 가족 이름, 호칭으로 검색..." class="input-field" />
+
+          <div>
+            <div class="row-between" style="margin-bottom:8px;">
+              <span style="font-size:12px; font-weight:800; color:#57534E;">🎂 다가오는 생일 · 기념일 (30일 이내)</span>
+              <span id="upcoming-count" style="font-size:11px; font-weight:800; color:#FF6B6B;"></span>
+            </div>
+            <div id="upcoming-events-strip" class="h-strip no-scrollbar"></div>
+          </div>
+
+          <div id="updated-profiles-section">
+            <div style="font-size:12px; font-weight:800; color:#57534E; margin-bottom:8px;">✨ 프로필 업데이트한 가족</div>
+            <div id="updated-profiles-strip" class="h-strip no-scrollbar"></div>
+          </div>
+
+          <div id="my-profile-summary"></div>
+
+          <div>
+            <div class="row-between" style="margin-bottom:8px;">
+              <span style="font-size:12px; font-weight:800; color:#57534E;">👨‍👩‍👧‍👦 우리 가족 리스트</span>
+              <span id="friends-list-count" style="font-size:11px; color:#A8A29E; font-weight:700;"></span>
+            </div>
+            <div id="friends-list" style="display:flex; flex-direction:column; gap:6px;"></div>
+          </div>
+        </section>
+
+        <!-- TAB 2: CHATS -->
+        <section id="view-chats" class="tab-section hidden">
+          <div id="chat-room-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </section>
+
+        <!-- TAB 3: NOTICES & POLLS -->
+        <section id="view-board" class="tab-section hidden">
+          <div class="seg-tabs" style="background:#F0ECE4; margin-bottom:0;">
+            <button type="button" id="subtab-notices" class="seg-btn active">📢 가족 공지사항</button>
+            <button type="button" id="subtab-polls" class="seg-btn">📊 가족 투표</button>
+          </div>
+          <div id="notices-container" style="display:flex; flex-direction:column; gap:12px;"></div>
+          <div id="polls-container" class="hidden" style="display:flex; flex-direction:column; gap:12px;"></div>
+        </section>
+
+        <!-- TAB 4: ALBUM -->
+        <section id="view-album" class="tab-section hidden">
+          <div class="row-between">
+            <span style="font-size:12px; font-weight:700; color:#78716C;">채팅방 사진도 자동으로 모여요 📸</span>
+            <label for="album-upload-input" class="btn-primary" style="width:auto; padding:8px 12px; font-size:12px; border-radius:12px; cursor:pointer;">+ 사진 올리기</label>
+            <input id="album-upload-input" type="file" accept="image/*" class="hidden" />
+          </div>
+          <div id="album-grid" class="album-grid"></div>
+        </section>
+
+        <!-- TAB 5: PROFILE MANAGEMENT -->
+        <section id="view-profile" class="tab-section hidden">
+          <form id="profile-edit-form" class="card" style="display:flex; flex-direction:column; gap:12px;">
+            <div class="row-center">
+              <div id="prof-avatar-preview" class="avatar" style="width:64px; height:64px; font-size:30px; background:#FEF3C7;"></div>
+              <div style="flex:1; min-width:0;">
+                <div id="prof-display-name" class="truncate" style="font-size:16px; font-weight:900;"></div>
+                <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
+                  <label for="prof-photo-input" class="btn-soft" style="cursor:pointer;">사진 변경</label>
+                  <input id="prof-photo-input" type="file" accept="image/*" class="hidden" />
+                  <button type="button" id="btn-cycle-emoji" class="btn-amber">기본 이모지 변경</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div>
+                <label class="label-xs">이름</label>
+                <input id="prof-name" type="text" required class="input-field" />
+              </div>
+              <div>
+                <label class="label-xs">상태메시지</label>
+                <input id="prof-status" type="text" placeholder="오늘도 화이팅!" class="input-field" />
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div>
+                <label class="label-xs">전화번호</label>
+                <input id="prof-phone" type="tel" class="input-field" />
+              </div>
+              <div>
+                <label class="label-xs">생일</label>
+                <input id="prof-birthday" type="date" class="input-field" />
+              </div>
+            </div>
+
+            <div style="background:#FAF9F6; border:1px solid #E7E5E4; border-radius:14px; padding:10px; display:flex; flex-direction:column; gap:8px;">
+              <span class="label-xs" style="margin:0;">🎉 내 기념일 관리 (여러 개 등록)</span>
+              <div id="prof-anniv-list" style="display:flex; flex-direction:column; gap:6px;"></div>
+              <div style="display:flex; gap:6px;">
+                <input id="prof-anniv-title" type="text" placeholder="기념일 이름" class="input-field" style="padding:8px 10px; font-size:12px;" />
+                <input id="prof-anniv-date" type="date" class="input-field" style="width:130px; padding:8px 6px; font-size:12px;" />
+                <button type="button" id="btn-prof-add-anniv" class="btn-amber" style="flex-shrink:0;">+ 추가</button>
+              </div>
+            </div>
+
+            <div>
+              <label class="label-xs">🎁 받고 싶은 선물</label>
+              <input id="prof-gift" type="text" class="input-field" />
+            </div>
+            <div>
+              <label class="label-xs">🔗 선물 쇼핑몰 링크 (선택)</label>
+              <input id="prof-gift-url" type="url" placeholder="https://..." class="input-field" />
+            </div>
+            <button type="submit" class="btn-primary">프로필 저장하기</button>
+          </form>
+
+          <!-- App Icon Card -->
+          <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+            <div>
+              <div style="font-size:13px; font-weight:900;">🐰🐱 앱 아이콘 미리보기 & 저장</div>
+              <div style="font-size:11px; color:#78716C; margin-top:2px;">우사기 & 하치와레 스타일 오키도키 전용 아이콘 (512×512 PNG)</div>
+            </div>
+            <div class="row-center">
+              <div class="icon-box-md">
+                <!-- Inline SVG #3: Usagi & Hachiware (88x88) -->
+                <svg viewBox="0 0 512 512" width="88" height="88" aria-label="오키도키 앱 아이콘">
+                  <defs>
+                    <linearGradient id="okiBg3" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#FFFDF2" />
+                      <stop offset="55%" stop-color="#FFF5D1" />
+                      <stop offset="100%" stop-color="#FFE8B6" />
+                    </linearGradient>
+                    <clipPath id="catClip3"><ellipse cx="348" cy="280" rx="94" ry="82" /></clipPath>
+                  </defs>
+                  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#okiBg3)" stroke="#F5DA99" stroke-width="14" />
+                  <path d="M256 80 C238 64 236 86 256 98 C276 86 274 64 256 80 Z" fill="#FF8FA3" />
+                  <g stroke="#4A3B32" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+                    <g transform="translate(126,146) rotate(-9)">
+                      <ellipse cx="0" cy="0" rx="26" ry="74" fill="#FFF0B3" />
+                      <ellipse cx="0" cy="8" rx="12" ry="46" fill="#FFB7C5" stroke="none" />
+                    </g>
+                    <g transform="translate(198,142) rotate(9)">
+                      <ellipse cx="0" cy="0" rx="26" ry="74" fill="#FFF0B3" />
+                      <ellipse cx="0" cy="8" rx="12" ry="46" fill="#FFB7C5" stroke="none" />
+                    </g>
+                    <ellipse cx="164" cy="380" rx="78" ry="60" fill="#FFF0B3" />
+                    <ellipse cx="164" cy="278" rx="96" ry="84" fill="#FFF0B3" />
+                  </g>
+                  <ellipse cx="108" cy="296" rx="18" ry="11" fill="#FFB7C5" />
+                  <ellipse cx="220" cy="296" rx="18" ry="11" fill="#FFB7C5" />
+                  <circle cx="132" cy="274" r="10" fill="#4A3B32" />
+                  <circle cx="196" cy="274" r="10" fill="#4A3B32" />
+                  <path d="M148 292 Q156 305 164 294 Q172 305 180 292" fill="none" stroke="#4A3B32" stroke-width="7.5" stroke-linecap="round" />
+                  <g stroke="#4A3B32" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M268 228 Q260 158 310 192 Z" fill="#6EC1E4" />
+                    <path d="M428 228 Q436 158 386 192 Z" fill="#6EC1E4" />
+                    <ellipse cx="348" cy="380" rx="78" ry="60" fill="#FFFFFF" />
+                    <ellipse cx="348" cy="280" rx="94" ry="82" fill="#FFFFFF" />
+                  </g>
+                  <path d="M240 182 L456 182 L456 258 Q388 246 348 210 Q308 246 240 258 Z" fill="#6EC1E4" clip-path="url(#catClip3)" />
+                  <ellipse cx="348" cy="280" rx="94" ry="82" fill="none" stroke="#4A3B32" stroke-width="11" />
+                  <ellipse cx="292" cy="298" rx="18" ry="11" fill="#FFB7C5" />
+                  <ellipse cx="404" cy="298" rx="18" ry="11" fill="#FFB7C5" />
+                  <circle cx="316" cy="276" r="10" fill="#4A3B32" />
+                  <circle cx="380" cy="276" r="10" fill="#4A3B32" />
+                  <path d="M332 294 Q340 307 348 296 Q356 307 364 294" fill="none" stroke="#4A3B32" stroke-width="7.5" stroke-linecap="round" />
+                  <rect x="146" y="424" width="220" height="48" rx="24" fill="rgba(255,255,255,0.94)" stroke="#F2C96B" stroke-width="5" />
+                  <text x="256" y="456" text-anchor="middle" font-size="27" font-weight="900" fill="#4A3B32" font-family="sans-serif">OKIDOKI</text>
+                </svg>
+              </div>
+              <div style="flex:1; display:flex; flex-direction:column; gap:8px;">
+                <button type="button" id="btn-download-app-icon" class="btn-primary" style="padding:10px 12px; font-size:12px;">
+                  아이콘 파일(icon.png) 다운로드
+                </button>
+                <button type="button" id="btn-open-icon-modal" class="btn-amber" style="width:100%; padding:10px 12px;">
+                  큰 화면으로 보기 (꾹 눌러 저장)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Padding Adjuster -->
+          <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+            <div>
+              <div style="font-size:13px; font-weight:900;">📱 하단 메뉴 여백 조절</div>
+              <div style="font-size:11px; color:#78716C; margin-top:2px;">폰 하단 버튼/제스처 바에 메뉴가 가리면 여백을 키워보세요</div>
+            </div>
+            <div class="grid-3" style="background:#F5F5F4; padding:4px; border-radius:14px;">
+              <button type="button" data-pad="24" class="pad-btn seg-btn">기본 (24px)</button>
+              <button type="button" data-pad="42" class="pad-btn seg-btn">넉넉하게 (42px)</button>
+              <button type="button" data-pad="60" class="pad-btn seg-btn">최대 (60px)</button>
+            </div>
+          </div>
+
+          <!-- Invite Code -->
+          <div class="card row-between">
+            <div>
+              <div style="font-size:13px; font-weight:900;">🔑 가족 초대 코드</div>
+              <div style="font-size:12px; color:#78716C; margin-top:2px;">입장 코드: <strong>okidoki2026</strong></div>
+            </div>
+            <button type="button" id="btn-copy-invite" class="btn-amber">코드 복사</button>
+          </div>
+
+          <!-- Admin PIN Reset -->
+          <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+            <div style="font-size:13px; font-weight:900;">🛡️ 방장 관리: 가족 PIN 초기화</div>
+            <select id="admin-pin-select" class="input-field"></select>
+            <button type="button" id="btn-do-reset-pin" class="btn-dark">선택한 가족 PIN을 0000으로 초기화</button>
+          </div>
+
+          <!-- Logout -->
+          <button type="button" id="btn-logout" class="btn-soft" style="width:100%; padding:13px; font-size:13px; border-radius:16px;">
+            로그아웃
+          </button>
+        </section>
+      </main>
+
+      <!-- Bottom Nav -->
+      <nav id="bottom-nav" class="safe-bottom">
+        <button type="button" data-tab="friends" class="nav-btn active">
+          <span class="nav-icon">👥</span><span>친구</span>
+        </button>
+        <button type="button" data-tab="chats" class="nav-btn">
+          <span class="nav-icon">💬</span>
+          <span id="nav-unread-badge" class="badge-red hidden">0</span>
+          <span>대화</span>
+        </button>
+        <button type="button" data-tab="board" class="nav-btn">
+          <span class="nav-icon">📢</span><span>공지·투표</span>
+        </button>
+        <button type="button" data-tab="album" class="nav-btn">
+          <span class="nav-icon">🖼️</span><span>사진첩</span>
+        </button>
+        <button type="button" data-tab="profile" class="nav-btn">
+          <span class="nav-icon">⚙️</span><span>프로필</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- ==================== 3. CHAT ROOM OVERLAY ==================== -->
+    <div id="chat-room-view" class="hidden">
+      <header id="chat-header" class="safe-top">
+        <div class="row-center" style="min-width:0; gap:8px;">
+          <button type="button" id="btn-close-chat" style="width:36px; height:36px; border-radius:50%; font-size:20px; font-weight:800;">←</button>
+          <div style="min-width:0;">
+            <div style="display:flex; align-items:center; gap:6px;">
+              <strong id="chat-room-title" class="truncate" style="font-size:15px;">오키도키 가족방</strong>
+              <span id="chat-room-count" style="font-size:12px; font-weight:700; color:#57534E;"></span>
+            </div>
+            <div id="chat-room-subtitle" style="font-size:11px; color:#57534E;">실시간 가족 대화방</div>
+          </div>
+        </div>
+        <button type="button" id="btn-start-chat-videocall" style="padding:7px 12px; border-radius:12px; background:#FFFFFF; font-size:12px; font-weight:800; box-shadow:0 1px 4px rgba(0,0,0,0.08);">
+          📹 영통
+        </button>
+      </header>
+
+      <div id="chat-messages" class="no-scrollbar"></div>
+
+      <div id="chat-input-bar" class="safe-bottom">
+        <label for="chat-photo-input" style="width:40px; height:40px; border-radius:50%; background:#F5F5F4; display:flex; align-items:center; justify-content:center; font-size:18px; cursor:pointer; flex-shrink:0;">📷</label>
+        <input id="chat-photo-input" type="file" accept="image/*" class="hidden" />
+        <input id="chat-text-input" type="text" autocomplete="off" placeholder="메시지를 입력하세요..." class="input-field" style="flex:1; padding:10px 14px;" />
+        <button type="button" id="btn-send-message" class="btn-primary" style="width:auto; padding:10px 16px; border-radius:14px;">전송</button>
+      </div>
+    </div>
+
+    <!-- ==================== 4. MODALS ==================== -->
+
+    <!-- Member Detail Modal -->
+    <div id="modal-friend-detail" class="modal-backdrop hidden safe-bottom">
+      <div class="modal-box" style="padding:0; overflow:hidden;">
+        <div style="background:linear-gradient(180deg,#FEF3C7,#FFFDF8); padding:20px; text-align:center; position:relative;">
+          <button type="button" data-close="modal-friend-detail" style="position:absolute; top:12px; right:12px; width:32px; height:32px; border-radius:50%; background:rgba(255,255,255,0.85); font-weight:800;">✕</button>
+          <div id="fd-avatar" class="avatar" style="width:76px; height:76px; font-size:36px; margin:0 auto 10px; background:#FFFFFF;"></div>
+          <h3 id="fd-name" style="margin:0; font-size:18px; font-weight:900;"></h3>
+          <div id="fd-role" style="font-size:12px; color:#78716C; margin-top:3px;"></div>
+          <div id="fd-status" style="display:inline-block; margin-top:8px; padding:4px 12px; border-radius:999px; background:rgba(255,255,255,0.8); font-size:12px; color:#57534E;"></div>
+        </div>
+        <div style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+          <div class="grid-4">
+            <button type="button" id="fd-btn-chat" style="padding:10px 4px; border-radius:14px; background:#FEE500; color:#3B1E1E; font-size:11px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:4px;"><span style="font-size:18px;">💬</span>1:1 대화</button>
+            <button type="button" id="fd-btn-video" style="padding:10px 4px; border-radius:14px; background:#ECFDF5; color:#065F46; font-size:11px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:4px;"><span style="font-size:18px;">📹</span>영상통화</button>
+            <a id="fd-btn-call" href="#" style="padding:10px 4px; border-radius:14px; background:#EFF6FF; color:#1E40AF; font-size:11px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:4px; text-decoration:none;"><span style="font-size:18px;">📞</span>전화</a>
+            <a id="fd-btn-sms" href="#" style="padding:10px 4px; border-radius:14px; background:#F5F5F4; color:#44403C; font-size:11px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:4px; text-decoration:none;"><span style="font-size:18px;">✉️</span>문자</a>
+          </div>
+          <div style="background:#FAF9F6; border-radius:16px; padding:14px; font-size:12.5px; display:flex; flex-direction:column; gap:10px;">
+            <div class="row-between"><span style="color:#78716C; font-weight:700;">전화번호</span><strong id="fd-phone"></strong></div>
+            <div class="row-between"><span style="color:#78716C; font-weight:700;">🎂 생일</span><strong id="fd-birthday"></strong></div>
+            <div>
+              <div style="color:#78716C; font-weight:700; margin-bottom:6px;">🎉 기념일</div>
+              <div id="fd-anniversaries" style="display:flex; flex-direction:column; gap:5px;"></div>
+            </div>
+            <div style="border-top:1px solid #E7E5E4; padding-top:10px;">
+              <div style="color:#78716C; font-weight:700; margin-bottom:4px;">🎁 받고 싶은 선물</div>
+              <div class="row-between">
+                <strong id="fd-gift"></strong>
+                <a id="fd-gift-link" href="#" target="_blank" rel="noopener noreferrer" class="btn-amber hidden" style="text-decoration:none; padding:5px 10px; font-size:11px;">선물 보기 ↗</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- New Chat Modal -->
+    <div id="modal-new-chat" class="modal-backdrop hidden safe-bottom">
+      <div class="modal-box" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="row-between">
+          <h3 style="margin:0; font-size:16px; font-weight:900;">💬 새 대화 시작하기</h3>
+          <button type="button" data-close="modal-new-chat" class="btn-soft" style="border-radius:50%; width:32px; height:32px;">✕</button>
+        </div>
+        <input id="new-chat-title" type="text" placeholder="단체방 이름 (1명 선택 시 1:1 대화)" class="input-field" />
+        <div id="new-chat-members" style="max-height:240px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;"></div>
+        <button type="button" id="btn-create-chat" class="btn-primary">대화방 만들기</button>
+      </div>
+    </div>
+
+    <!-- New Notice Modal -->
+    <div id="modal-new-notice" class="modal-backdrop hidden safe-bottom">
+      <form id="form-new-notice" class="modal-box" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="row-between">
+          <h3 style="margin:0; font-size:16px; font-weight:900;">📢 새 가족 공지 작성</h3>
+          <button type="button" data-close="modal-new-notice" class="btn-soft" style="border-radius:50%; width:32px; height:32px;">✕</button>
+        </div>
+        <input id="notice-title" type="text" required placeholder="공지 제목" class="input-field" />
+        <textarea id="notice-body" rows="3" required placeholder="공지 내용을 입력하세요." class="input-field" style="resize:none;"></textarea>
+        <input id="notice-place" type="text" placeholder="모임 장소 (선택 · 지도 버튼 자동 생성)" class="input-field" />
+        <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700;">
+          <input id="notice-pinned" type="checkbox" /> 📌 중요 공지로 상단 고정
+        </label>
+        <button type="submit" class="btn-primary">공지 등록하기</button>
+      </form>
+    </div>
+
+    <!-- New Poll Modal -->
+    <div id="modal-new-poll" class="modal-backdrop hidden safe-bottom">
+      <form id="form-new-poll" class="modal-box" style="display:flex; flex-direction:column; gap:10px;">
+        <div class="row-between">
+          <h3 style="margin:0; font-size:16px; font-weight:900;">📊 새 가족 투표 만들기</h3>
+          <button type="button" data-close="modal-new-poll" class="btn-soft" style="border-radius:50%; width:32px; height:32px;">✕</button>
+        </div>
+        <input id="poll-question" type="text" required placeholder="투표 질문" class="input-field" />
+        <div id="poll-options-inputs" style="display:flex; flex-direction:column; gap:8px;">
+          <input type="text" required placeholder="항목 1" class="input-field poll-opt-input" />
+          <input type="text" required placeholder="항목 2" class="input-field poll-opt-input" />
+          <input type="text" placeholder="항목 3 (선택)" class="input-field poll-opt-input" />
+        </div>
+        <button type="button" id="btn-add-poll-opt" style="text-align:left; font-size:12px; font-weight:800; color:#B45309;">+ 항목 추가</button>
+        <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700;">
+          <input id="poll-multi" type="checkbox" /> 복수 선택 허용
+        </label>
+        <button type="submit" class="btn-primary">투표 올리기</button>
+      </form>
+    </div>
+
+    <!-- Photo Viewer Modal -->
+    <div id="modal-photo-viewer" class="hidden" style="position:absolute; inset:0; z-index:65; background:rgba(0,0,0,0.92); color:#FFFFFF; display:flex; flex-direction:column;">
+      <div class="row-between safe-top" style="padding-left:16px; padding-right:16px; padding-bottom:10px;">
+        <div>
+          <div id="pv-author" style="font-size:14px; font-weight:800;"></div>
+          <div id="pv-time" style="font-size:11px; color:rgba(255,255,255,0.6);"></div>
+        </div>
+        <button type="button" data-close="modal-photo-viewer" style="width:36px; height:36px; border-radius:50%; background:rgba(255,255,255,0.18); color:#FFFFFF; font-weight:800;">✕</button>
+      </div>
+      <div style="flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:10px;">
+        <img id="pv-img" src="" alt="가족 사진" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:12px;" />
+      </div>
+      <div class="safe-bottom" style="background:#1C1917; padding:14px 16px; display:flex; flex-direction:column; gap:10px; max-height:40dvh;">
+        <div class="row-between">
+          <span id="pv-caption" class="truncate" style="font-size:12.5px; color:#E7E5E4;"></span>
+          <button type="button" id="pv-btn-like" style="padding:6px 12px; border-radius:999px; background:rgba(255,255,255,0.14); color:#FFFFFF; font-size:12px; font-weight:800; flex-shrink:0;">
+            ❤️ <span id="pv-like-count">0</span>
+          </button>
+        </div>
+        <div id="pv-comments" style="overflow-y:auto; max-height:90px; display:flex; flex-direction:column; gap:5px; font-size:12px;"></div>
+        <form id="pv-comment-form" style="display:flex; gap:8px;">
+          <input id="pv-comment-input" type="text" placeholder="사진에 댓글 남기기..." style="flex:1; padding:9px 12px; border-radius:12px; border:none; background:rgba(255,255,255,0.12); color:#FFFFFF; font-size:12.5px;" />
+          <button type="submit" class="btn-primary" style="width:auto; padding:9px 14px; font-size:12px; border-radius:12px;">등록</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Full-Size App Icon Preview Modal (Long-press to Save) -->
+    <div id="modal-icon-preview" class="modal-backdrop hidden safe-bottom" style="align-items:center;">
+      <div class="modal-box" style="max-width:340px; text-align:center; display:flex; flex-direction:column; gap:14px;">
+        <div class="row-between">
+          <strong style="font-size:14px;">🐰🐱 오키도키 앱 아이콘 (512×512)</strong>
+          <button type="button" data-close="modal-icon-preview" class="btn-soft" style="border-radius:50%; width:30px; height:30px;">✕</button>
+        </div>
+        <div style="width:230px; height:230px; margin:0 auto; border-radius:40px; overflow:hidden; border:2px solid #F3D999; background:#FFF8E1; box-shadow:0 8px 20px rgba(0,0,0,0.1);">
+          <img id="modal-icon-png-img" src="" alt="오키도키 우사기 하치와레 아이콘 PNG" class="saveable-img" style="width:100%; height:100%; object-fit:cover; display:block;" />
+        </div>
+        <div style="background:#FFFBEB; border:1px solid #FDE68A; border-radius:14px; padding:10px; font-size:12px; font-weight:700; color:#92400E; line-height:1.5;">
+          📱 위 이미지를 <strong>길게(꾹) 눌러 '이미지 저장'</strong>을 선택하면 갤러리에 바로 저장됩니다!
+        </div>
+        <button type="button" id="btn-modal-download-icon" class="btn-primary" style="font-size:12.5px;">okidoki-icon.png 파일로 다운로드</button>
+      </div>
+    </div>
+
+    <!-- ==================== 5. IN-APP VIDEO CALL OVERLAY ==================== -->
+    <div id="video-call-view" class="hidden safe-top safe-bottom">
+      <div class="row-between">
+        <div>
+          <div id="vc-title" style="font-size:17px; font-weight:900;">가족 영상통화</div>
+          <div id="vc-status" style="font-size:12px; color:#94A3B8; margin-top:2px;">연결 중...</div>
+        </div>
+        <div id="vc-timer" style="padding:5px 12px; border-radius:999px; background:rgba(255,255,255,0.12); font-size:13px; font-weight:800;">00:00</div>
+      </div>
+
+      <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; position:relative; gap:14px;">
+        <div id="vc-peer-avatar" style="width:110px; height:110px; border-radius:50%; background:rgba(255,255,255,0.12); display:flex; align-items:center; justify-content:center; font-size:52px; border:3px solid rgba(254,229,0,0.6);">📹</div>
+        <div style="font-size:13px; color:#CBD5E1;">가족들과 얼굴을 보며 대화해요 💛</div>
+
+        <!-- Local Camera Preview -->
+        <div style="position:absolute; right:4px; bottom:8px; width:108px; height:146px; border-radius:18px; overflow:hidden; background:#334155; border:2px solid rgba(255,255,255,0.35); display:flex; align-items:center; justify-content:center;">
+          <video id="vc-local-video" autoplay playsinline muted class="hidden" style="width:100%; height:100%; object-fit:cover;"></video>
+          <div id="vc-local-fallback" style="text-align:center; font-size:11px; color:#CBD5E1; padding:8px;">
+            <div style="font-size:28px; margin-bottom:4px;">😊</div>
+            내 화면<br/>(시뮬레이션)
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-4" style="padding-bottom:6px;">
+        <button type="button" id="vc-btn-mic" style="padding:12px 6px; border-radius:18px; background:rgba(255,255,255,0.14); color:#FFFFFF; font-size:11px; font-weight:700; display:flex; flex-direction:column; align-items:center; gap:4px;"><span style="font-size:20px;">🎙️</span>마이크</button>
+        <button type="button" id="vc-btn-cam" style="padding:12px 6px; border-radius:18px; background:rgba(255,255,255,0.14); color:#FFFFFF; font-size:11px; font-weight:700; display:flex; flex-direction:column; align-items:center; gap:4px;"><span style="font-size:20px;">📷</span>카메라</button>
+        <button type="button" id="vc-btn-flip" style="padding:12px 6px; border-radius:18px; background:rgba(255,255,255,0.14); color:#FFFFFF; font-size:11px; font-weight:700; display:flex; flex-direction:column; align-items:center; gap:4px;"><span style="font-size:20px;">🔄</span>전환</button>
+        <button type="button" id="vc-btn-end" style="padding:12px 6px; border-radius:18px; background:#EF4444; color:#FFFFFF; font-size:11px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:4px;"><span style="font-size:20px;">📞</span>종료</button>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="hidden"></div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var STORAGE_KEY = 'okidoki_v8_state';
+      var ENTRY_CODE = 'okidoki2026';
+      var EMOJI_CHOICES = ['😎', '😊', '🥰', '🐰', '🐱', '🐻', '🌸', '🍀', '⭐', '💛'];
+
+      var state = null;
+      var activeTab = 'friends';
+      var activeBoardTab = 'notices';
+      var activeRoomId = null;
+      var activePhotoId = null;
+      var tempRegAnnivs = [];
+      var tempProfAnnivs = [];
+      var tempProfPhoto = '';
+      var generatedIconPng = '';
+      var manifestBlobUrl = '';
+
+      // Video call state
+      var vcStream = null;
+      var vcTimer = null;
+      var vcSec = 0;
+      var vcMicMuted = false;
+      var vcCamOff = false;
+      var vcFacing = 'user';
+
+      // -------------------- Helpers --------------------
+      function $(id) { return document.getElementById(id); }
+
+      function esc(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      var toastTimer = null;
+      function showToast(msg) {
+        var el = $('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          el.classList.add('hidden');
+        }, 2400);
+      }
+
+      function syncAppHeight() {
+        try {
+          var h = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+          if (h && h > 200) {
+            document.documentElement.style.setProperty('--app-height', h + 'px');
+          }
+        } catch (e) {}
+      }
+
+      function applySafeBottom(px) {
+        var val = Number(px) || 24;
+        document.documentElement.style.setProperty('--safe-bottom', val + 'px');
+        if (state) {
+          state.safeBottom = val;
+          saveState();
+        }
+        var btns = document.querySelectorAll('.pad-btn');
+        for (var i = 0; i < btns.length; i++) {
+          btns[i].classList.toggle('active', Number(btns[i].getAttribute('data-pad')) === val);
+        }
+      }
+
+      function formatTime(ts) {
+        var d = new Date(ts || Date.now());
+        var h = d.getHours();
+        var m = String(d.getMinutes());
+        if (m.length < 2) m = '0' + m;
+        var ampm = h >= 12 ? '오후' : '오전';
+        var hh = h % 12 || 12;
+        return ampm + ' ' + hh + ':' + m;
+      }
+
+      function dateOffset(days, yearOverride) {
+        var d = new Date();
+        d.setDate(d.getDate() + days);
+        var y = yearOverride || d.getFullYear();
+        var m = String(d.getMonth() + 1);
+        var day = String(d.getDate());
+        if (m.length < 2) m = '0' + m;
+        if (day.length < 2) day = '0' + day;
+        return y + '-' + m + '-' + day;
+      }
+
+      function daysUntil(dateStr) {
+        if (!dateStr || dateStr.length < 10) return null;
+        var p = dateStr.split('-');
+        if (p.length !== 3) return null;
+        var today = new Date();
+        today.setHours(0, 0, 0, 0);
+        var next = new Date(today.getFullYear(), Number(p[1]) - 1, Number(p[2]));
+        next.setHours(0, 0, 0, 0);
+        if (next < today) {
+          next = new Date(today.getFullYear() + 1, Number(p[1]) - 1, Number(p[2]));
+        }
+        return Math.round((next - today) / 86400000);
+      }
+
+      function monthDay(dateStr) {
+        if (!dateStr) return '-';
+        var p = dateStr.split('-');
+        if (p.length !== 3) return dateStr;
+        return Number(p[1]) + '월 ' + Number(p[2]) + '일';
+      }
+
+      function copyText(text) {
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (e) {}
+      }
+
+      function resizeImage(file, maxSize, callback) {
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          var img = new Image();
+          img.onload = function () {
+            try {
+              var w = img.width;
+              var h = img.height;
+              if (w > h && w > maxSize) {
+                h = Math.round((h * maxSize) / w);
+                w = maxSize;
+              } else if (h >= w && h > maxSize) {
+                w = Math.round((w * maxSize) / h);
+                h = maxSize;
+              }
+              var c = document.createElement('canvas');
+              c.width = w;
+              c.height = h;
+              c.getContext('2d').drawImage(img, 0, 0, w, h);
+              callback(c.toDataURL('image/jpeg', 0.8));
+            } catch (e) {
+              callback(ev.target.result);
+            }
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function makeSamplePhoto(bg1, bg2, emoji, title) {
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450" viewBox="0 0 600 450">' +
+          '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+          '<stop offset="0%" stop-color="' + bg1 + '"/><stop offset="100%" stop-color="' + bg2 + '"/>' +
+          '</linearGradient></defs>' +
+          '<rect width="600" height="450" fill="url(#g)"/>' +
+          '<circle cx="300" cy="185" r="82" fill="rgba(255,255,255,0.48)"/>' +
+          '<text x="300" y="214" font-size="84" text-anchor="middle">' + emoji + '</text>' +
+          '<text x="300" y="340" font-size="28" font-weight="bold" fill="#3B1E1E" font-family="sans-serif" text-anchor="middle">' + title + '</text>' +
+          '</svg>';
+        return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      }
+
+      // -------------------- Pure Canvas 512x512 Usagi & Hachiware PNG Generator --------------------
+      function drawRoundedRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      function generateOkidokiIconPng() {
+        var canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        var ctx = canvas.getContext('2d');
+        var outline = '#4A3B32';
+
+        // Background
+        var bg = ctx.createLinearGradient(0, 0, 512, 512);
+        bg.addColorStop(0, '#FFFDF2');
+        bg.addColorStop(0.55, '#FFF5D1');
+        bg.addColorStop(1, '#FFE8B6');
+        drawRoundedRect(ctx, 8, 8, 496, 496, 112);
+        ctx.fillStyle = bg;
+        ctx.fill();
+        ctx.lineWidth = 14;
+        ctx.strokeStyle = '#F5DA99';
+        ctx.stroke();
+
+        // Heart & Dots
+        ctx.fillStyle = '#FF8FA3';
+        ctx.beginPath();
+        ctx.moveTo(256, 80);
+        ctx.bezierCurveTo(238, 64, 236, 86, 256, 98);
+        ctx.bezierCurveTo(276, 86, 274, 64, 256, 80);
+        ctx.fill();
+        ctx.fillStyle = '#6EC1E4';
+        ctx.beginPath(); ctx.arc(80, 92, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#FFB7C5';
+        ctx.beginPath(); ctx.arc(432, 96, 8, 0, Math.PI * 2); ctx.fill();
+
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+
+        // LEFT: Usagi (Cream-Yellow Bunny)
+        function drawEar(cx, cy, rot) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(rot);
+          ctx.fillStyle = '#FFF0B3';
+          ctx.strokeStyle = outline;
+          ctx.lineWidth = 11;
+          ctx.beginPath(); ctx.ellipse(0, 0, 26, 74, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#FFB7C5';
+          ctx.beginPath(); ctx.ellipse(0, 8, 12, 46, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        drawEar(126, 146, -0.15);
+        drawEar(198, 142, 0.15);
+
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 11;
+        ctx.fillStyle = '#FFF0B3';
+        ctx.beginPath(); ctx.ellipse(164, 380, 78, 60, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(164, 278, 96, 84, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = '#FFB7C5';
+        ctx.beginPath(); ctx.ellipse(108, 296, 18, 11, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(220, 296, 18, 11, 0, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = outline;
+        ctx.beginPath(); ctx.arc(132, 274, 10, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(196, 274, 10, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath(); ctx.arc(129, 270, 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(193, 270, 3.5, 0, Math.PI * 2); ctx.fill();
+
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 7.5;
+        ctx.beginPath();
+        ctx.moveTo(148, 292);
+        ctx.quadraticCurveTo(156, 305, 164, 294);
+        ctx.quadraticCurveTo(172, 305, 180, 292);
+        ctx.stroke();
+
+        // RIGHT: Hachiware (White Cat with Sky-Blue Parted Bangs)
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 11;
+        ctx.fillStyle = '#6EC1E4';
+        ctx.beginPath(); ctx.moveTo(268, 228); ctx.quadraticCurveTo(260, 158, 310, 192); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(428, 228); ctx.quadraticCurveTo(436, 158, 386, 192); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath(); ctx.ellipse(348, 380, 78, 60, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(348, 280, 94, 82, 0, 0, Math.PI * 2); ctx.fill();
+
+        ctx.save();
+        ctx.beginPath(); ctx.ellipse(348, 280, 94, 82, 0, 0, Math.PI * 2); ctx.clip();
+        ctx.fillStyle = '#6EC1E4';
+        ctx.beginPath();
+        ctx.moveTo(240, 182); ctx.lineTo(456, 182); ctx.lineTo(456, 258);
+        ctx.quadraticCurveTo(388, 246, 348, 210);
+        ctx.quadraticCurveTo(308, 246, 240, 258);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 11;
+        ctx.beginPath(); ctx.ellipse(348, 280, 94, 82, 0, 0, Math.PI * 2); ctx.stroke();
+
+        ctx.fillStyle = '#FFB7C5';
+        ctx.beginPath(); ctx.ellipse(292, 298, 18, 11, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(404, 298, 18, 11, 0, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = outline;
+        ctx.beginPath(); ctx.arc(316, 276, 10, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(380, 276, 10, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath(); ctx.arc(313, 272, 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(377, 272, 3.5, 0, Math.PI * 2); ctx.fill();
+
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 7.5;
+        ctx.beginPath();
+        ctx.moveTo(332, 294);
+        ctx.quadraticCurveTo(340, 307, 348, 296);
+        ctx.quadraticCurveTo(356, 307, 364, 294);
+        ctx.stroke();
+
+        // OKIDOKI Pill Badge
+        drawRoundedRect(ctx, 146, 424, 220, 48, 24);
+        ctx.fillStyle = 'rgba(255,255,255,0.94)';
+        ctx.fill();
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#F2C96B';
+        ctx.stroke();
+        ctx.fillStyle = outline;
+        ctx.font = 'bold 27px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('OKIDOKI', 256, 449);
+
+        return canvas.toDataURL('image/png');
+      }
+
+      function setupPwaIcon() {
+        try {
+          generatedIconPng = generateOkidokiIconPng();
+          if ($('pwa-favicon')) $('pwa-favicon').href = generatedIconPng;
+          if ($('pwa-apple-icon')) $('pwa-apple-icon').href = generatedIconPng;
+          if ($('modal-icon-png-img')) $('modal-icon-png-img').src = generatedIconPng;
+
+          if (manifestBlobUrl) URL.revokeObjectURL(manifestBlobUrl);
+          var manifest = {
+            name: '오키도키',
+            short_name: '오키도키',
+            start_url: '.',
+            display: 'standalone',
+            background_color: '#FFF8E1',
+            theme_color: '#FFF8E1',
+            icons: [{ src: generatedIconPng, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }]
+          };
+          manifestBlobUrl = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' }));
+          if ($('pwa-manifest')) $('pwa-manifest').href = manifestBlobUrl;
+        } catch (e) {}
+      }
+
+      function downloadIconPng() {
+        try {
+          if (!generatedIconPng) setupPwaIcon();
+          var parts = generatedIconPng.split(',');
+          var bin = atob(parts[1]);
+          var arr = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          var blob = new Blob([arr], { type: 'image/png' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url;
+          a.download = 'okidoki-icon.png';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+          showToast('okidoki-icon.png 다운로드를 시작했어요! 🐰🐱');
+        } catch (e) {
+          $('modal-icon-preview').classList.remove('hidden');
+          showToast('이미지를 길게 눌러 저장해 주세요!');
+        }
+      }
+
+      // -------------------- Seed Data (10 Korean Family Members) --------------------
+      function createInitialState() {
+        var now = Date.now();
+        var hr = 3600000;
+
+        var members = [
+          {
+            id: 'm_me', name: '김지환', role: '나 (방장)', emoji: '😎', bg: '#FEF3C7', photo: '',
+            phone: '010-2345-6789', birthday: dateOffset(12, 1989),
+            anniversaries: [
+              { id: 'a1', title: '결혼기념일', date: dateOffset(20, 2018) },
+              { id: 'a2', title: '아들 입학일', date: dateOffset(90, 2024) }
+            ],
+            gift: '노이즈캔슬링 헤드폰', giftUrl: 'https://shopping.naver.com',
+            pin: '1234', statusMsg: '오키도키 가족방 오픈! 💛', updatedAt: now - hr * 2
+          },
+          {
+            id: 'm_dad', name: '김철수', role: '아빠', emoji: '👨🏻', bg: '#DBEAFE', photo: '',
+            phone: '010-1111-2222', birthday: dateOffset(4, 1961),
+            anniversaries: [{ id: 'a3', title: '부모님 결혼기념일', date: dateOffset(16, 1986) }],
+            gift: '등산용 바람막이 자켓', giftUrl: 'https://shopping.naver.com',
+            pin: '1234', statusMsg: '이번 주말 등산 가실 분~', updatedAt: now - hr * 4
+          },
+          {
+            id: 'm_mom', name: '이영희', role: '엄마', emoji: '👩🏻', bg: '#FCE7F3', photo: '',
+            phone: '010-1111-3333', birthday: dateOffset(60, 1963),
+            anniversaries: [{ id: 'a4', title: '부모님 결혼기념일', date: dateOffset(16, 1986) }],
+            gift: '따뜻한 캐시미어 스카프', giftUrl: 'https://shopping.naver.com',
+            pin: '1234', statusMsg: '밥 잘 챙겨먹고 감기 조심해 💕', updatedAt: now - hr * 3
+          },
+          {
+            id: 'm_bro', name: '김민수', role: '큰형', emoji: '🧑🏻‍💼', bg: '#E0E7FF', photo: '',
+            phone: '010-2222-4444', birthday: dateOffset(115, 1986),
+            anniversaries: [{ id: 'a5', title: '형님네 결혼기념일', date: dateOffset(8, 2015) }],
+            gift: '드립커피 원두 세트', giftUrl: '',
+            pin: '1234', statusMsg: '야근 탈출 기원', updatedAt: now - hr * 36
+          },
+          {
+            id: 'm_sisinlaw', name: '박지연', role: '형수님', emoji: '👩🏻‍🍳', bg: '#FFEDD5', photo: '',
+            phone: '010-2222-5555', birthday: dateOffset(2, 1988),
+            anniversaries: [{ id: 'a6', title: '형님네 결혼기념일', date: dateOffset(8, 2015) }],
+            gift: '향긋한 핸드크림 세트', giftUrl: 'https://shopping.naver.com',
+            pin: '1234', statusMsg: '주말에 맛있는 거 먹어요!', updatedAt: now - hr * 6
+          },
+          {
+            id: 'm_sis', name: '김서연', role: '누나', emoji: '👩🏻‍🎨', bg: '#F3E8FF', photo: '',
+            phone: '010-3333-6666', birthday: dateOffset(80, 1987),
+            anniversaries: [],
+            gift: '예쁜 머그컵 세트', giftUrl: '',
+            pin: '1234', statusMsg: '제주도 또 가고 싶다 ✈️', updatedAt: now - hr * 10
+          },
+          {
+            id: 'm_broinlaw', name: '최현우', role: '매형', emoji: '🧔🏻', bg: '#DCFCE7', photo: '',
+            phone: '010-3333-7777', birthday: dateOffset(145, 1986),
+            anniversaries: [],
+            gift: '캠핑용 랜턴', giftUrl: '',
+            pin: '1234', statusMsg: '주말 캠핑 준비 중 ⛺', updatedAt: now - hr * 50
+          },
+          {
+            id: 'm_wife', name: '이수진', role: '아내', emoji: '🥰', bg: '#FFE4E6', photo: '',
+            phone: '010-4444-8888', birthday: dateOffset(25, 1990),
+            anniversaries: [{ id: 'a7', title: '결혼기념일', date: dateOffset(20, 2018) }],
+            gift: '향수 기프트 세트', giftUrl: 'https://shopping.naver.com',
+            pin: '1234', statusMsg: '오늘 저녁 뭐 먹을까? 🍲', updatedAt: now - hr * 1
+          },
+          {
+            id: 'm_son', name: '김도윤', role: '아들', emoji: '🦖', bg: '#DCFCE7', photo: '',
+            phone: '010-9999-1111', birthday: dateOffset(1, 2018),
+            anniversaries: [],
+            gift: '레고 공룡 세트', giftUrl: 'https://shopping.naver.com',
+            pin: '1234', statusMsg: '공룡이 제일 좋아!!', updatedAt: now - hr * 2
+          },
+          {
+            id: 'm_gmo', name: '정순자', role: '할머니', emoji: '👵🏻', bg: '#FEF9C3', photo: '',
+            phone: '010-5555-2222', birthday: dateOffset(18, 1941),
+            anniversaries: [],
+            gift: '따뜻한 털실내화', giftUrl: '',
+            pin: '1234', statusMsg: '김치 담갔다 가져가렴', updatedAt: now - hr * 48
+          }
+        ];
+
+        var p1 = makeSamplePhoto('#FFE5B4', '#FFD1DC', '🍲', '주말 가족 저녁 식사');
+        var p2 = makeSamplePhoto('#D4F1F4', '#E2F0CB', '🏞️', '호수공원 가족 산책');
+        var p3 = makeSamplePhoto('#FFF3B0', '#FFCAD4', '🎂', '도윤이 생일 파티');
+
+        return {
+          version: 8,
+          safeBottom: 24,
+          currentUserId: null,
+          members: members,
+          rooms: [
+            {
+              id: 'room_family',
+              title: '오키도키 가족방 💛',
+              isGroup: true,
+              memberIds: members.map(function (m) { return m.id; }),
+              unread: 2,
+              messages: [
+                { id: 'msg1', senderId: 'm_mom', type: 'text', text: '다들 오키도키 잘 깔았니? 여기 깔끔하고 너무 좋네 😊', ts: now - hr * 3 },
+                { id: 'msg2', senderId: 'm_dad', type: 'text', text: '이번 주 일요일 점심 다 같이 모이자!', ts: now - hr * 2 },
+                { id: 'msg3', senderId: 'm_sisinlaw', type: 'image', imageUrl: p1, text: '지난번 모임 사진 올려요~', ts: now - hr * 1 }
+              ]
+            },
+            {
+              id: 'room_mom',
+              title: '엄마 (이영희)',
+              isGroup: false,
+              memberIds: ['m_me', 'm_mom'],
+              unread: 1,
+              messages: [
+                { id: 'msg_m1', senderId: 'm_mom', type: 'text', text: '아들, 주말에 반찬 챙겨줄게~', ts: now - 1800000 }
+              ]
+            }
+          ],
+          notices: [
+            {
+              id: 'n1',
+              title: '이번 주 일요일 가족 점심 모임 🍲',
+              body: '오후 12시 30분에 다 같이 모여서 식사해요! 주차장 넓어요.',
+              place: '일산 호수공원',
+              pinned: true,
+              authorName: '김철수 (아빠)',
+              createdAt: now - hr * 5,
+              readBy: ['m_dad', 'm_mom', 'm_bro']
+            }
+          ],
+          polls: [
+            {
+              id: 'p1',
+              question: '이번 주말 가족 모임 저녁 메뉴는?',
+              multi: false,
+              closed: false,
+              authorName: '이수진 (아내)',
+              createdAt: now - hr * 2,
+              options: [
+                { id: 'o1', text: '한우 갈비 구이 🥩', votes: ['m_dad', 'm_bro'] },
+                { id: 'o2', text: '푸짐한 한정식 🍚', votes: ['m_mom', 'm_gmo'] },
+                { id: 'o3', text: '회 & 매운탕 🐟', votes: ['m_sis'] }
+              ]
+            }
+          ],
+          photos: [
+            { id: 'ph1', dataUrl: p1, caption: '지난번 주말 가족 저녁 식사 🍲', authorName: '박지연 (형수님)', createdAt: now - hr * 1, likes: ['m_mom', 'm_dad'], comments: [{ authorName: '엄마', text: '다들 즐거워 보인다 💕' }] },
+            { id: 'ph2', dataUrl: p2, caption: '날씨 좋았던 호수공원 산책', authorName: '김철수 (아빠)', createdAt: now - hr * 24, likes: ['m_mom'], comments: [] },
+            { id: 'ph3', dataUrl: p3, caption: '우리 도윤이 미리 생일 축하해 🎂', authorName: '김지환 (나)', createdAt: now - hr * 48, likes: ['m_wife', 'm_gmo'], comments: [] }
+          ]
+        };
+      }
+
+      function loadState() {
+        try {
+          var raw = window.localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && parsed.version === 8 && Array.isArray(parsed.members)) {
+              state = parsed;
+              return;
+            }
+          }
+        } catch (e) {}
+        state = createInitialState();
+        saveState();
+      }
+
+      function saveState() {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+      }
+
+      function getMe() {
+        for (var i = 0; i < state.members.length; i++) {
+          if (state.members[i].id === state.currentUserId) return state.members[i];
+        }
+        return null;
+      }
+
+      function getMember(id) {
+        for (var i = 0; i < state.members.length; i++) {
+          if (state.members[i].id === id) return state.members[i];
+        }
+        return null;
+      }
+
+      function avatarHtml(m, sizePx) {
+        var sz = sizePx || 44;
+        var fs = Math.round(sz * 0.48);
+        if (!m) {
+          return '<div class="avatar" style="width:' + sz + 'px;height:' + sz + 'px;font-size:' + fs + 'px;background:#E7E5E4;">👤</div>';
+        }
+        if (m.photo) {
+          return '<div class="avatar" style="width:' + sz + 'px;height:' + sz + 'px;"><img src="' + m.photo + '" alt="' + esc(m.name) + '" /></div>';
+        }
+        return '<div class="avatar" style="width:' + sz + 'px;height:' + sz + 'px;font-size:' + fs + 'px;background:' + (m.bg || '#FEF3C7') + ';">' + (m.emoji || '😊') + '</div>';
+      }
+
+      // -------------------- Onboarding --------------------
+      function populateLoginMembers() {
+        var html = '';
+        for (var i = 0; i < state.members.length; i++) {
+          var m = state.members[i];
+          html += '<option value="' + m.id + '">' + esc(m.name) + ' (' + esc(m.role || '가족') + ')</option>';
+        }
+        $('select-login-member').innerHTML = html;
+      }
+
+      function renderAnnivEditor(containerId, list, onRemove) {
+        var el = $(containerId);
+        if (!list.length) {
+          el.innerHTML = '<div style="font-size:11px; color:#A8A29E;">등록된 기념일이 없어요.</div>';
+          return;
+        }
+        var html = '';
+        for (var i = 0; i < list.length; i++) {
+          html += '<div class="row-between" style="background:#FFFFFF; padding:6px 10px; border-radius:10px; border:1px solid #E7E5E4; font-size:12px;">' +
+            '<span class="truncate"><strong>🎉 ' + esc(list[i].title) + '</strong> <span style="color:#78716C;">(' + esc(list[i].date) + ')</span></span>' +
+            '<button type="button" data-idx="' + i + '" class="rm-anniv-btn" style="color:#FF6B6B; font-weight:800; padding:0 4px;">✕</button>' +
+            '</div>';
+        }
+        el.innerHTML = html;
+        var btns = el.querySelectorAll('.rm-anniv-btn');
+        for (var j = 0; j < btns.length; j++) {
+          btns[j].onclick = function () {
+            onRemove(Number(this.getAttribute('data-idx')));
+          };
+        }
+      }
+
+      function enterApp(userId) {
+        state.currentUserId = userId;
+        saveState();
+        $('onboarding-view').classList.add('hidden');
+        switchTab(activeTab);
+        updateUnreadBadge();
+      }
+
+      function showOnboarding() {
+        activeRoomId = null;
+        $('chat-room-view').classList.add('hidden');
+        $('onboarding-view').classList.remove('hidden');
+        $('onboard-step-1').classList.remove('hidden');
+        $('onboard-step-2').classList.add('hidden');
+        $('entry-code-error').classList.add('hidden');
+        $('input-entry-code').value = '';
+      }
+
+      // -------------------- Navigation --------------------
+      function switchTab(tab) {
+        activeTab = tab;
+        var tabs = ['friends', 'chats', 'board', 'album', 'profile'];
+        for (var i = 0; i < tabs.length; i++) {
+          $('view-' + tabs[i]).classList.toggle('hidden', tabs[i] !== tab);
+        }
+        var navBtns = document.querySelectorAll('.nav-btn');
+        for (var j = 0; j < navBtns.length; j++) {
+          navBtns[j].classList.toggle('active', navBtns[j].getAttribute('data-tab') === tab);
+        }
+
+        var actions = $('header-actions');
+        actions.innerHTML = '';
+
+        if (tab === 'friends') {
+          $('header-title').textContent = '친구';
+          $('header-badge').textContent = state.members.length;
+          renderFriends();
+        } else if (tab === 'chats') {
+          $('header-title').textContent = '대화';
+          $('header-badge').textContent = state.rooms.length;
+          actions.innerHTML = '<button type="button" id="btn-open-new-chat" class="btn-primary" style="width:auto; padding:7px 12px; font-size:12px; border-radius:12px;">+ 새 대화</button>';
+          $('btn-open-new-chat').onclick = openNewChatModal;
+          renderChats();
+        } else if (tab === 'board') {
+          $('header-title').textContent = '공지·투표';
+          $('header-badge').textContent = '';
+          actions.innerHTML = '<button type="button" id="btn-open-notice" class="btn-soft">+ 공지</button>' +
+            '<button type="button" id="btn-open-poll" class="btn-primary" style="width:auto; padding:7px 10px; font-size:12px; border-radius:12px;">+ 투표</button>';
+          $('btn-open-notice').onclick = function () { $('modal-new-notice').classList.remove('hidden'); };
+          $('btn-open-poll').onclick = function () { $('modal-new-poll').classList.remove('hidden'); };
+          renderBoard();
+        } else if (tab === 'album') {
+          $('header-title').textContent = '사진첩';
+          $('header-badge').textContent = state.photos.length;
+          renderAlbum();
+        } else if (tab === 'profile') {
+          $('header-title').textContent = '프로필 관리';
+          $('header-badge').textContent = '';
+          renderProfile();
+        }
+        $('tab-content').scrollTop = 0;
+      }
+
+      function updateUnreadBadge() {
+        var total = 0;
+        for (var i = 0; i < state.rooms.length; i++) total += (state.rooms[i].unread || 0);
+        var b = $('nav-unread-badge');
+        if (total > 0) {
+          b.textContent = total > 99 ? '99+' : total;
+          b.classList.remove('hidden');
+        } else {
+          b.classList.add('hidden');
+        }
+      }
+
+      // -------------------- TAB 1: FRIENDS --------------------
+      function renderFriends() {
+        var me = getMe();
+        var q = ($('friend-search').value || '').trim().toLowerCase();
+
+        // 1. Upcoming 30-day events
+        var events = [];
+        for (var i = 0; i < state.members.length; i++) {
+          var m = state.members[i];
+          var bd = daysUntil(m.birthday);
+          if (bd !== null && bd <= 30) {
+            events.push({ member: m, icon: '🎂', title: m.name + ' 생일', date: m.birthday, days: bd });
+          }
+          var anns = m.anniversaries || [];
+          for (var a = 0; a < anns.length; a++) {
+            var ad = daysUntil(anns[a].date);
+            if (ad !== null && ad <= 30) {
+              events.push({ member: m, icon: '🎉', title: m.name + ' · ' + anns[a].title, date: anns[a].date, days: ad });
+            }
+          }
+        }
+        events.sort(function (x, y) { return x.days - y.days; });
+
+        $('upcoming-count').textContent = events.length + '건';
+        var upEl = $('upcoming-events-strip');
+        if (!events.length) {
+          upEl.innerHTML = '<div style="width:100%; padding:14px; border-radius:14px; background:#F5F5F4; font-size:12px; color:#A8A29E; text-align:center;">30일 이내 다가오는 생일·기념일이 없어요.</div>';
+        } else {
+          var upHtml = '';
+          for (var u = 0; u < events.length; u++) {
+            var ev = events[u];
+            var dTxt = ev.days === 0 ? 'D-DAY 🎉' : 'D-' + ev.days;
+            var urg = ev.days <= 3 ? ' urgent' : '';
+            upHtml += '<button type="button" data-mid="' + ev.member.id + '" class="upcoming-card">' +
+              '<div class="row-between" style="margin-bottom:6px;"><span style="font-size:16px;">' + ev.icon + '</span><span class="dday-pill' + urg + '">' + dTxt + '</span></div>' +
+              '<div class="truncate" style="font-size:13px; font-weight:800;">' + esc(ev.title) + '</div>' +
+              '<div style="font-size:11px; color:#A8A29E; margin-top:2px;">' + monthDay(ev.date) + '</div>' +
+              '<div class="truncate" style="font-size:11px; font-weight:700; color:#92400E; margin-top:6px;">🎁 ' + esc(ev.member.gift || '선물 미입력') + '</div>' +
+              '</button>';
+          }
+          upEl.innerHTML = upHtml;
+          var uBtns = upEl.querySelectorAll('.upcoming-card');
+          for (var ub = 0; ub < uBtns.length; ub++) {
+            uBtns[ub].onclick = function () { openFriendDetail(this.getAttribute('data-mid')); };
+          }
+        }
+
+        // 2. Recently updated profiles (24h)
+        var now = Date.now();
+        var updated = state.members.filter(function (x) { return x.updatedAt && (now - x.updatedAt) <= 86400000; });
+        var updSec = $('updated-profiles-section');
+        if (!updated.length) {
+          updSec.classList.add('hidden');
+        } else {
+          updSec.classList.remove('hidden');
+          var updHtml = '';
+          for (var k = 0; k < updated.length; k++) {
+            var um = updated[k];
+            updHtml += '<button type="button" data-mid="' + um.id + '" class="upd-prof-btn" style="flex-shrink:0; width:58px; display:flex; flex-direction:column; align-items:center; gap:4px;">' +
+              '<div style="padding:2px; border-radius:18px; background:linear-gradient(135deg,#F59E0B,#FF6B6B);">' +
+              '<div style="padding:2px; border-radius:16px; background:#FFFFFF;">' + avatarHtml(um, 44) + '</div></div>' +
+              '<span class="truncate" style="width:100%; font-size:11px; font-weight:700; text-align:center;">' + esc(um.name) + '</span></button>';
+          }
+          $('updated-profiles-strip').innerHTML = updHtml;
+          var pBtns = $('updated-profiles-strip').querySelectorAll('.upd-prof-btn');
+          for (var pb = 0; pb < pBtns.length; pb++) {
+            pBtns[pb].onclick = function () { openFriendDetail(this.getAttribute('data-mid')); };
+          }
+        }
+
+        // 3. My profile card
+        if (me) {
+          $('my-profile-summary').innerHTML =
+            '<div class="row-between" style="padding:12px; border-radius:18px; background:#FFFBEB; border:1px solid #FDE68A;">' +
+            '<div class="row-center" style="min-width:0;">' + avatarHtml(me, 48) +
+            '<div style="min-width:0;"><div style="display:flex; align-items:center; gap:6px;"><strong style="font-size:14px;">' + esc(me.name) + '</strong>' +
+            '<span style="padding:2px 6px; border-radius:6px; background:#FEE500; font-size:10px; font-weight:800;">나</span></div>' +
+            '<div class="truncate" style="font-size:12px; color:#78716C; margin-top:2px;">' + esc(me.statusMsg || '상태메시지를 입력해 보세요') + '</div></div></div>' +
+            '<button type="button" id="btn-go-profile" class="btn-soft" style="background:#FFFFFF; border:1px solid #FDE68A;">수정</button></div>';
+          $('btn-go-profile').onclick = function () { switchTab('profile'); };
+        }
+
+        // 4. Family list
+        var others = state.members.filter(function (x) {
+          if (me && x.id === me.id) return false;
+          if (!q) return true;
+          return (x.name || '').toLowerCase().indexOf(q) !== -1 || (x.role || '').toLowerCase().indexOf(q) !== -1;
+        });
+        $('friends-list-count').textContent = others.length + '명';
+        var listEl = $('friends-list');
+        if (!others.length) {
+          listEl.innerHTML = '<div style="text-align:center; padding:24px; font-size:12px; color:#A8A29E;">검색 결과가 없어요.</div>';
+        } else {
+          var lHtml = '';
+          for (var f = 0; f < others.length; f++) {
+            var fm = others[f];
+            var giftBadge = fm.gift ? '<span class="truncate" style="max-width:96px; padding:4px 8px; border-radius:999px; background:#FEF3C7; color:#92400E; font-size:10px; font-weight:700;">🎁 ' + esc(fm.gift) + '</span>' : '';
+            lHtml += '<button type="button" data-mid="' + fm.id + '" class="friend-row row-between" style="width:100%; padding:10px; border-radius:16px; background:#FFFFFF; border:1px solid #F0ECE4; text-align:left;">' +
+              '<div class="row-center" style="min-width:0;">' + avatarHtml(fm, 44) +
+              '<div style="min-width:0;"><div><strong style="font-size:14px;">' + esc(fm.name) + '</strong> <span style="font-size:11px; color:#A8A29E;">' + esc(fm.role || '') + '</span></div>' +
+              '<div class="truncate" style="font-size:12px; color:#78716C; margin-top:2px;">' + esc(fm.statusMsg || '') + '</div></div></div>' +
+              giftBadge + '</button>';
+          }
+          listEl.innerHTML = lHtml;
+          var fBtns = listEl.querySelectorAll('.friend-row');
+          for (var fb = 0; fb < fBtns.length; fb++) {
+            fBtns[fb].onclick = function () { openFriendDetail(this.getAttribute('data-mid')); };
+          }
+        }
+      }
+
+      function openFriendDetail(mid) {
+        var m = getMember(mid);
+        if (!m) return;
+        var av = $('fd-avatar');
+        if (m.photo) {
+          av.innerHTML = '<img src="' + m.photo + '" alt="' + esc(m.name) + '" />';
+        } else {
+          av.style.background = m.bg || '#FEF3C7';
+          av.textContent = m.emoji || '😊';
+        }
+        $('fd-name').textContent = m.name;
+        $('fd-role').textContent = m.role || '우리 가족';
+        $('fd-status').textContent = m.statusMsg || '상태메시지가 없어요.';
+        $('fd-phone').textContent = m.phone || '미등록';
+
+        var bd = daysUntil(m.birthday);
+        $('fd-birthday').textContent = m.birthday ? (m.birthday + (bd !== null ? ' (D-' + (bd === 0 ? 'DAY' : bd) + ')' : '')) : '미등록';
+
+        var annEl = $('fd-anniversaries');
+        var anns = m.anniversaries || [];
+        if (!anns.length) {
+          annEl.innerHTML = '<span style="color:#A8A29E;">등록된 기념일이 없어요.</span>';
+        } else {
+          var aHtml = '';
+          for (var i = 0; i < anns.length; i++) {
+            var ad = daysUntil(anns[i].date);
+            var tag = ad !== null ? ' <span class="dday-pill">D-' + (ad === 0 ? 'DAY' : ad) + '</span>' : '';
+            aHtml += '<div class="row-between" style="background:#FFFFFF; padding:6px 10px; border-radius:10px; border:1px solid #E7E5E4;">' +
+              '<strong>' + esc(anns[i].title) + '</strong><span>' + esc(anns[i].date) + tag + '</span></div>';
+          }
+          annEl.innerHTML = aHtml;
+        }
+
+        $('fd-gift').textContent = m.gift || '미등록';
+        var gl = $('fd-gift-link');
+        if (m.giftUrl) {
+          gl.href = m.giftUrl;
+          gl.classList.remove('hidden');
+        } else {
+          gl.classList.add('hidden');
+        }
+
+        var cleanPhone = (m.phone || '').replace(/[^0-9+]/g, '');
+        $('fd-btn-call').href = cleanPhone ? 'tel:' + cleanPhone : '#';
+        $('fd-btn-sms').href = cleanPhone ? 'sms:' + cleanPhone : '#';
+
+        $('fd-btn-chat').onclick = function () {
+          $('modal-friend-detail').classList.add('hidden');
+          openDirectChat(m.id);
+        };
+        $('fd-btn-video').onclick = function () {
+          $('modal-friend-detail').classList.add('hidden');
+          startVideoCall(m.name + '님과의 영상통화', m.emoji || '📹');
+        };
+        $('modal-friend-detail').classList.remove('hidden');
+      }
+
+      // -------------------- TAB 2: CHATS --------------------
+      function getRoomInfo(room) {
+        var me = getMe();
+        if (room.isGroup) {
+          return {
+            title: room.title,
+            avatar: '<div class="avatar" style="width:48px;height:48px;font-size:22px;background:#FEE500;">💛</div>',
+            count: room.memberIds.length
+          };
+        }
+        var otherId = room.memberIds[0];
+        for (var i = 0; i < room.memberIds.length; i++) {
+          if (!me || room.memberIds[i] !== me.id) { otherId = room.memberIds[i]; break; }
+        }
+        var other = getMember(otherId);
+        return {
+          title: other ? (other.name + ' (' + (other.role || '가족') + ')') : room.title,
+          avatar: avatarHtml(other, 48),
+          count: 2
+        };
+      }
+
+      function renderChats() {
+        var listEl = $('chat-room-list');
+        var sorted = state.rooms.slice().sort(function (a, b) {
+          var ta = a.messages.length ? a.messages[a.messages.length - 1].ts : 0;
+          var tb = b.messages.length ? b.messages[b.messages.length - 1].ts : 0;
+          return tb - ta;
+        });
+
+        var html = '';
+        for (var i = 0; i < sorted.length; i++) {
+          var r = sorted[i];
+          var info = getRoomInfo(r);
+          var last = r.messages.length ? r.messages[r.messages.length - 1] : null;
+          var preview = '대화를 시작해 보세요!';
+          if (last) {
+            if (last.type === 'image') preview = '📷 사진을 보냈습니다.';
+            else if (last.type === 'call') preview = '📹 영상통화가 시작되었습니다.';
+            else preview = last.text;
+          }
+          var unreadHtml = r.unread > 0
+            ? '<span style="min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#FF6B6B;color:#FFFFFF;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' + r.unread + '</span>'
+            : '';
+
+          html += '<button type="button" data-rid="' + r.id + '" class="chat-room-item row-center" style="width:100%;padding:12px;border-radius:18px;background:#FFFFFF;border:1px solid #ECE7DF;text-align:left;">' +
+            info.avatar +
+            '<div style="flex:1;min-width:0;">' +
+            '<div class="row-between"><div style="display:flex;align-items:center;gap:5px;min-width:0;"><strong class="truncate" style="font-size:14px;">' + esc(info.title) + '</strong>' +
+            (r.isGroup ? '<span style="font-size:11px;color:#A8A29E;font-weight:700;">' + info.count + '</span>' : '') + '</div>' +
+            '<span style="font-size:11px;color:#A8A29E;flex-shrink:0;">' + (last ? formatTime(last.ts) : '') + '</span></div>' +
+            '<div class="row-between" style="margin-top:4px;"><span class="truncate" style="font-size:12.5px;color:#78716C;">' + esc(preview) + '</span>' + unreadHtml + '</div>' +
+            '</div></button>';
+        }
+        listEl.innerHTML = html;
+        var btns = listEl.querySelectorAll('.chat-room-item');
+        for (var j = 0; j < btns.length; j++) {
+          btns[j].onclick = function () { openChatRoom(this.getAttribute('data-rid')); };
+        }
+      }
+
+      function openDirectChat(targetId) {
+        var me = getMe();
+        if (!me || targetId === me.id) return showToast('본인과는 1:1 대화를 열 수 없어요.');
+        var found = null;
+        for (var i = 0; i < state.rooms.length; i++) {
+          var r = state.rooms[i];
+          if (!r.isGroup && r.memberIds.length === 2 && r.memberIds.indexOf(me.id) !== -1 && r.memberIds.indexOf(targetId) !== -1) {
+            found = r; break;
+          }
+        }
+        if (!found) {
+          var t = getMember(targetId);
+          found = { id: 'room_' + Date.now(), title: t ? t.name : '1:1 대화', isGroup: false, memberIds: [me.id, targetId], unread: 0, messages: [] };
+          state.rooms.unshift(found);
+          saveState();
+        }
+        switchTab('chats');
+        openChatRoom(found.id);
+      }
+
+      function openChatRoom(rid) {
+        var room = null;
+        for (var i = 0; i < state.rooms.length; i++) {
+          if (state.rooms[i].id === rid) { room = state.rooms[i]; break; }
+        }
+        if (!room) return;
+        activeRoomId = rid;
+        room.unread = 0;
+        saveState();
+        updateUnreadBadge();
+        renderChats();
+
+        var info = getRoomInfo(room);
+        $('chat-room-title').textContent = info.title;
+        $('chat-room-count').textContent = room.isGroup ? info.count : '';
+        $('chat-room-subtitle').textContent = room.isGroup ? ('가족 ' + info.count + '명 참여 중') : '1:1 가족 대화방';
+        $('chat-room-view').classList.remove('hidden');
+        renderMessages(true);
+      }
+
+      function renderMessages(scrollBottom) {
+        var room = null;
+        for (var i = 0; i < state.rooms.length; i++) {
+          if (state.rooms[i].id === activeRoomId) { room = state.rooms[i]; break; }
+        }
+        var box = $('chat-messages');
+        if (!room || !box) return;
+        var me = getMe();
+
+        if (!room.messages.length) {
+          box.innerHTML = '<div style="text-align:center; padding:40px 0;"><span style="padding:7px 14px; border-radius:999px; background:rgba(0,0,0,0.1); font-size:12px; font-weight:700; color:#44403C;">따뜻한 첫 인사를 건네보세요 💛</span></div>';
+          return;
+        }
+
+        var html = '';
+        for (var m = 0; m < room.messages.length; m++) {
+          var msg = room.messages[m];
+          var isMe = me && msg.senderId === me.id;
+          var sender = getMember(msg.senderId);
+          var tStr = formatTime(msg.ts);
+
+          var content = '';
+          if (msg.type === 'image') {
+            content = '<button type="button" data-img="' + msg.imageUrl + '" class="chat-img-btn" style="border-radius:14px; overflow:hidden; max-width:210px; border:1px solid rgba(0,0,0,0.08);"><img src="' + msg.imageUrl + '" style="width:100%; display:block;" /></button>';
+          } else if (msg.type === 'call') {
+            content = '<div style="background:#FFFFFF; border-radius:16px; padding:12px; width:205px; border:1px solid #FDE68A; box-shadow:0 2px 6px rgba(0,0,0,0.06);">' +
+              '<div style="font-size:13px; font-weight:800; margin-bottom:6px;">📹 영상통화 초대</div>' +
+              '<button type="button" class="join-call-btn" style="width:100%; padding:8px; border-radius:10px; background:#10B981; color:#FFFFFF; font-size:12px; font-weight:800;">영상통화 참여하기</button></div>';
+          } else {
+            content = '<div class="' + (isMe ? 'bubble-me' : 'bubble-other') + '">' + esc(msg.text) + '</div>';
+          }
+
+          if (isMe) {
+            html += '<div style="display:flex; align-items:flex-end; justify-content:flex-end; gap:6px;">' +
+              '<span style="font-size:10px; color:#57534E;">' + tStr + '</span>' + content + '</div>';
+          } else {
+            html += '<div style="display:flex; align-items:flex-start; gap:8px;">' +
+              avatarHtml(sender, 36) +
+              '<div><div style="font-size:11px; font-weight:700; color:#44403C; margin-bottom:4px;">' + esc(sender ? sender.name : '가족') + '</div>' +
+              '<div style="display:flex; align-items:flex-end; gap:6px;">' + content +
+              '<span style="font-size:10px; color:#57534E;">' + tStr + '</span></div></div></div>';
+          }
+        }
+        box.innerHTML = html;
+
+        var cBtns = box.querySelectorAll('.join-call-btn');
+        for (var c = 0; c < cBtns.length; c++) {
+          cBtns[c].onclick = function () {
+            startVideoCall(getRoomInfo(room).title, '📹');
+          };
+        }
+        var iBtns = box.querySelectorAll('.chat-img-btn');
+        for (var b = 0; b < iBtns.length; b++) {
+          iBtns[b].onclick = function () {
+            var src = this.getAttribute('data-img');
+            var foundPh = null;
+            for (var p = 0; p < state.photos.length; p++) {
+              if (state.photos[p].dataUrl === src) { foundPh = state.photos[p]; break; }
+            }
+            if (foundPh) openPhotoViewer(foundPh.id);
+          };
+        }
+        if (scrollBottom) {
+          box.scrollTop = box.scrollHeight;
+        }
+      }
+
+      function sendChatMessage() {
+        var inp = $('chat-text-input');
+        var text = (inp.value || '').trim();
+        if (!text || !activeRoomId) return;
+        var me = getMe();
+        for (var i = 0; i < state.rooms.length; i++) {
+          if (state.rooms[i].id === activeRoomId) {
+            state.rooms[i].messages.push({ id: 'msg_' + Date.now(), senderId: me.id, type: 'text', text: text, ts: Date.now() });
+            break;
+          }
+        }
+        inp.value = '';
+        saveState();
+        renderMessages(true);
+        inp.focus();
+      }
+
+      function openNewChatModal() {
+        var me = getMe();
+        $('new-chat-title').value = '';
+        var html = '';
+        for (var i = 0; i < state.members.length; i++) {
+          var m = state.members[i];
+          if (me && m.id === me.id) continue;
+          html += '<label class="row-between" style="padding:8px; border-radius:12px; background:#FAF9F6; cursor:pointer;">' +
+            '<div class="row-center">' + avatarHtml(m, 34) + '<span><strong>' + esc(m.name) + '</strong> <small style="color:#78716C;">' + esc(m.role || '') + '</small></span></div>' +
+            '<input type="checkbox" value="' + m.id + '" class="new-chat-chk" /></label>';
+        }
+        $('new-chat-members').innerHTML = html;
+        $('modal-new-chat').classList.remove('hidden');
+      }
+
+      // -------------------- TAB 3: BOARD (NOTICES & POLLS) --------------------
+      function renderBoard() {
+        var isNotice = activeBoardTab === 'notices';
+        $('notices-container').classList.toggle('hidden', !isNotice);
+        $('polls-container').classList.toggle('hidden', isNotice);
+        $('subtab-notices').classList.toggle('active', i
