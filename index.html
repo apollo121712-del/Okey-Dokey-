@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- okidoki-real-v17-group-p2p-videocall -->
+<!-- okidoki-real-v19-continuous-call-vibrate -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -1668,11 +1668,25 @@
     } catch (e) {}
   }
 
+  function triggerVibratePattern(pattern) {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(pattern || [220, 90, 220]);
+      }
+    } catch (e) {}
+  }
+
+  function stopVibratePattern() {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(0);
+      }
+    } catch (e) {}
+  }
+
   function playBabyOkidokiSound(customText) {
     playCuteChime();
-    try {
-      if (navigator.vibrate) navigator.vibrate([160, 80, 160]);
-    } catch (e) {}
+    triggerVibratePattern([220, 90, 220, 90, 260]);
     try {
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
@@ -1690,12 +1704,13 @@
   }
 
   function showTopBarNotification(title, body, tag) {
+    triggerVibratePattern([240, 100, 240, 100, 280]);
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     var opts = {
       body: body || '',
       icon: cachedIconDataUrl || undefined,
       badge: cachedIconDataUrl || undefined,
-      vibrate: [200, 100, 200],
+      vibrate: [240, 100, 240, 100, 280],
       renotify: true,
       silent: false,
       tag: tag || 'okidoki-msg'
@@ -1733,6 +1748,7 @@
     clearInterval(incomingRingTimer);
     incomingRingTimer = null;
     incomingCallData = null;
+    stopVibratePattern();
     var ov = document.getElementById('incoming-call-overlay');
     if (ov) ov.classList.add('hidden');
   }
@@ -1767,19 +1783,20 @@
     if (ov) ov.classList.remove('hidden');
 
     playBabyOkidokiSound('오키도키! 영상통화가 왔어요');
+    triggerVibratePattern([500, 200, 500, 200, 500]);
     showTopBarNotification('📹 오키도키 영상통화 요청', incomingCallData.callerName + '님이 영상통화를 걸어왔어요!', 'okidoki-call-' + callId);
 
     clearInterval(incomingRingTimer);
     var ringCount = 0;
     incomingRingTimer = setInterval(function() {
       ringCount++;
-      if (ringCount >= 10) {
+      if (ringCount >= 20) {
         stopIncomingCallRing();
         return;
       }
       playCuteChime();
-      try { if (navigator.vibrate) navigator.vibrate([250, 150, 250]); } catch (e) {}
-    }, 3000);
+      triggerVibratePattern([500, 200, 500, 200, 500]);
+    }, 1500);
   }
 
   function seedKnownMessages() {
@@ -3042,8 +3059,16 @@
     }
   }
 
+  function isUserInChat(chat, userId) {
+    var uid = userId || state.currentUserId;
+    if (!chat || !uid) return false;
+    if (chat.id === 'c_family') return true;
+    return Array.isArray(chat.memberIds) && chat.memberIds.indexOf(uid) !== -1;
+  }
+
   function updateUnreadBadge() {
-    var total = state.chats.reduce(function(sum, c) { return sum + getChatUnreadCount(c); }, 0);
+    var total = state.chats.filter(function(c) { return isUserInChat(c); })
+      .reduce(function(sum, c) { return sum + getChatUnreadCount(c); }, 0);
     var badge = document.getElementById('nav-unread-badge');
     if (!badge) return;
     if (total > 0) {
@@ -3400,10 +3425,11 @@
   // TAB 2: CHATS
   function renderChatsTab(container) {
     var html = '';
-    if (state.chats.length === 0) {
-      html = '<div class="card" style="text-align:center;padding:30px;color:var(--text-muted);">대화방이 없습니다. 우측 상단 + 새 대화로 시작해 보세요!</div>';
+    var myChats = state.chats.filter(function(c) { return isUserInChat(c); });
+    if (myChats.length === 0) {
+      html = '<div class="card" style="text-align:center;padding:30px;color:var(--text-muted);">참여 중인 대화방이 없습니다. 우측 상단 + 새 대화로 시작해 보세요!</div>';
     } else {
-      state.chats.forEach(function(c) {
+      myChats.forEach(function(c) {
         var last = c.messages[c.messages.length - 1];
         var lastText = last ? (last.image ? '📷 사진' : (last.sticker ? '😊 이모티콘' : (last.isCall ? '📹 영상통화 초대' : last.text))) : '첫 메시지를 보내보세요!';
         var unreadCnt = getChatUnreadCount(c);
@@ -3531,6 +3557,10 @@
   function openChatRoom(chatId) {
     var chat = state.chats.find(function(c) { return c.id === chatId; });
     if (!chat) return;
+    if (!isUserInChat(chat)) {
+      showToast('초대받은 대화방만 입장할 수 있습니다.');
+      return;
+    }
     activeChatId = chatId;
     var displayName = chat.name;
     if (!chat.isGroup) {
