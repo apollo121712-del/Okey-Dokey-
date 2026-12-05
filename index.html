@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- okidoki-real-v13.2-videocall-pip-webrtc -->
+<!-- okidoki-real-v14-fix-4-issues -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -1196,6 +1196,84 @@
     padding: 2px 3px;
     border-radius: 6px;
   }
+
+  /* Incoming Video Call Ring Overlay */
+  #incoming-call-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 90;
+    background: linear-gradient(180deg, #241F1A 0%, #151311 100%);
+    color: #FFFFFF;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 56px 24px calc(var(--bottom-pad) + 42px);
+    text-align: center;
+  }
+  .inc-call-avatar {
+    width: 112px;
+    height: 112px;
+    border-radius: 34px;
+    background: rgba(255, 159, 67, 0.2);
+    border: 3px solid #FF9F43;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 52px;
+    margin: 0 auto 18px;
+    overflow: hidden;
+    animation: pulseRing 1.5s ease-out infinite;
+  }
+  .inc-call-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  @keyframes pulseRing {
+    0% { box-shadow: 0 0 0 0 rgba(255, 159, 67, 0.65); }
+    70% { box-shadow: 0 0 0 24px rgba(255, 159, 67, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(255, 159, 67, 0); }
+  }
+  .inc-call-actions {
+    width: 100%;
+    max-width: 300px;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+  }
+  .inc-call-btn {
+    width: 70px;
+    height: 70px;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+  }
+  .inc-call-btn.accept { background: #2ECC71; }
+  .inc-call-btn.decline { background: #E53E3E; }
+  .msg-photo-wrap {
+    position: relative;
+    display: inline-block;
+  }
+  .msg-photo-del-btn {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(20, 16, 12, 0.72);
+    color: #fff;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+  }
 </style>
 </head>
 <body>
@@ -1403,6 +1481,26 @@
     </div>
   </div>
 
+  <!-- INCOMING VIDEO CALL RING OVERLAY -->
+  <div id="incoming-call-overlay" class="hidden">
+    <div style="margin-top:24px;">
+      <div style="font-size:13px;font-weight:700;color:#FFD166;letter-spacing:1px;margin-bottom:18px;">📹 영상통화 요청이 왔어요!</div>
+      <div class="inc-call-avatar" id="inc-call-avatar">🐰</div>
+      <h2 id="inc-call-name" style="font-size:24px;font-weight:800;">가족</h2>
+      <p id="inc-call-sub" style="font-size:14px;color:rgba(255,255,255,0.75);margin-top:6px;">오키도키 영상통화 연결 중...</p>
+    </div>
+    <div class="inc-call-actions">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
+        <button type="button" id="btn-inc-decline" class="inc-call-btn decline" title="거절">📞</button>
+        <span style="font-size:12.5px;font-weight:700;color:#FF8A8A;">거절</span>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
+        <button type="button" id="btn-inc-accept" class="inc-call-btn accept" title="받기">📹</button>
+        <span style="font-size:12.5px;font-weight:700;color:#7DFFA8;">받기</span>
+      </div>
+    </div>
+  </div>
+
   <!-- GENERIC MODAL CONTAINER -->
   <div id="modal-container" class="hidden"></div>
 
@@ -1456,11 +1554,42 @@
     try { localStorage.setItem(NOTIF_STORAGE_KEY, enabled ? '1' : '0'); } catch (e) {}
   }
 
+  var sharedAudioCtx = null;
+  var swRegistration = null;
+  var handledCallIds = {};
+  var incomingCallData = null;
+  var incomingRingTimer = null;
+
+  function registerOkidokiServiceWorker() {
+    try {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').then(function(reg) {
+          swRegistration = reg;
+        }).catch(function() {});
+      }
+    } catch (e) {}
+  }
+
+  function unlockAudioContext() {
+    try {
+      var AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+      if (sharedAudioCtx.state === 'suspended') {
+        sharedAudioCtx.resume().catch(function() {});
+      }
+    } catch (e) {}
+  }
+
   function playCuteChime() {
     try {
       var AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
-      var ctx = new AudioCtx();
+      if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+      if (sharedAudioCtx.state === 'suspended') {
+        sharedAudioCtx.resume().catch(function() {});
+      }
+      var ctx = sharedAudioCtx;
       var now = ctx.currentTime;
       var notes = [659.25, 880, 1046.5];
       notes.forEach(function(freq, i) {
@@ -1468,22 +1597,25 @@
         var gain = ctx.createGain();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(freq, now + i * 0.08);
-        gain.gain.setValueAtTime(0.12, now + i * 0.08);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.16);
+        gain.gain.setValueAtTime(0.16, now + i * 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.18);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(now + i * 0.08);
-        osc.stop(now + i * 0.08 + 0.17);
+        osc.stop(now + i * 0.08 + 0.19);
       });
     } catch (e) {}
   }
 
-  function playBabyOkidokiSound() {
+  function playBabyOkidokiSound(customText) {
     playCuteChime();
+    try {
+      if (navigator.vibrate) navigator.vibrate([160, 80, 160]);
+    } catch (e) {}
     try {
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
-        var utter = new SpeechSynthesisUtterance('오키도키!');
+        var utter = new SpeechSynthesisUtterance(customText || '오키도키!');
         utter.lang = 'ko-KR';
         utter.pitch = 1.9;
         utter.rate = 1.12;
@@ -1496,19 +1628,97 @@
     } catch (e) {}
   }
 
+  function showTopBarNotification(title, body, tag) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    var opts = {
+      body: body || '',
+      icon: cachedIconDataUrl || undefined,
+      badge: cachedIconDataUrl || undefined,
+      vibrate: [200, 100, 200],
+      renotify: true,
+      silent: false,
+      tag: tag || 'okidoki-msg'
+    };
+    try {
+      if (swRegistration && swRegistration.showNotification) {
+        swRegistration.showNotification(title, opts);
+        return;
+      }
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.ready.then(function(reg) {
+          if (reg && reg.showNotification) {
+            swRegistration = reg;
+            reg.showNotification(title, opts);
+          } else {
+            try { new Notification(title, opts); } catch (e2) {}
+          }
+        }).catch(function() {
+          try { new Notification(title, opts); } catch (e3) {}
+        });
+        return;
+      }
+      new Notification(title, opts);
+    } catch (e) {}
+  }
+
   function triggerIncomingAlert(senderName, previewText) {
     if (!getNotifEnabled()) return;
-    playBabyOkidokiSound();
+    playBabyOkidokiSound('오키도키!');
     showToast('🔔 ' + senderName + ': ' + previewText);
-    try {
-      if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification('오키도키 · ' + senderName, {
-          body: previewText,
-          icon: cachedIconDataUrl || undefined,
-          tag: 'okidoki-msg'
-        });
+    showTopBarNotification('오키도키 · ' + senderName, previewText, 'okidoki-msg-' + Date.now());
+  }
+
+  function stopIncomingCallRing() {
+    clearInterval(incomingRingTimer);
+    incomingRingTimer = null;
+    incomingCallData = null;
+    var ov = document.getElementById('incoming-call-overlay');
+    if (ov) ov.classList.add('hidden');
+  }
+
+  function showIncomingCallRing(callerMember, callerName, callId, chatId) {
+    if (!callId || handledCallIds[callId]) return;
+    // Ignore if already in a video call
+    if (!document.getElementById('video-call-overlay').classList.contains('hidden')) return;
+
+    handledCallIds[callId] = true;
+    incomingCallData = {
+      callId: callId,
+      chatId: chatId,
+      callerName: callerName || '가족',
+      callerEmoji: (callerMember && callerMember.emoji) ? callerMember.emoji : '📹'
+    };
+
+    var avBox = document.getElementById('inc-call-avatar');
+    if (avBox) {
+      if (callerMember && callerMember.photo) {
+        avBox.innerHTML = '<img src="' + callerMember.photo + '" alt="">';
+      } else {
+        avBox.textContent = incomingCallData.callerEmoji;
       }
-    } catch (e) {}
+    }
+    var nameEl = document.getElementById('inc-call-name');
+    if (nameEl) nameEl.textContent = incomingCallData.callerName;
+    var subEl = document.getElementById('inc-call-sub');
+    if (subEl) subEl.textContent = '오키도키 영상통화를 걸어왔어요';
+
+    var ov = document.getElementById('incoming-call-overlay');
+    if (ov) ov.classList.remove('hidden');
+
+    playBabyOkidokiSound('오키도키! 영상통화가 왔어요');
+    showTopBarNotification('📹 오키도키 영상통화 요청', incomingCallData.callerName + '님이 영상통화를 걸어왔어요!', 'okidoki-call-' + callId);
+
+    clearInterval(incomingRingTimer);
+    var ringCount = 0;
+    incomingRingTimer = setInterval(function() {
+      ringCount++;
+      if (ringCount >= 10) {
+        stopIncomingCallRing();
+        return;
+      }
+      playCuteChime();
+      try { if (navigator.vibrate) navigator.vibrate([250, 150, 250]); } catch (e) {}
+    }, 3000);
   }
 
   function seedKnownMessages() {
@@ -1604,6 +1814,8 @@
   var syncTimer = null;
   var lastRemoteVersion = 0;
   var isSyncing = false;
+  var inFlightPosts = 0;
+  var mutationSeq = 0;
 
   function initGasUrlFromQuery() {
     try {
@@ -1653,16 +1865,24 @@
 
     var curId = state.currentUserId;
     var incomingAlert = null;
-    if (initialSyncDone && curId && Array.isArray(remote.chats)) {
+    var incomingCallReq = null;
+    var nowTs = Date.now();
+
+    if (curId && Array.isArray(remote.chats)) {
       remote.chats.forEach(function(c) {
+        var isMemberOfChat = (c.id === 'c_family') || (Array.isArray(c.memberIds) && c.memberIds.indexOf(curId) !== -1);
         (c.messages || []).forEach(function(m) {
           if (!knownMsgIds[m.id]) {
             knownMsgIds[m.id] = true;
-            if (m.senderId !== curId) {
+            if (initialSyncDone && m.senderId !== curId && isMemberOfChat) {
               var sMember = (remote.members || []).find(function(x) { return x.id === m.senderId; });
               var sName = sMember ? sMember.name : '가족';
-              var preview = m.image ? '📷 사진을 보냈어요' : (m.sticker ? '😊 이모티콘을 보냈어요' : (m.isCall ? '📹 영상통화를 시작했어요' : (m.text || '새 메시지')));
-              incomingAlert = { sender: sName, text: preview };
+              if (m.isCall && m.callId && (nowTs - (m.ts || 0)) < 90000 && !handledCallIds[m.callId]) {
+                incomingCallReq = { member: sMember, name: sName, callId: m.callId, chatId: c.id };
+              } else {
+                var preview = m.image ? '📷 사진을 보냈어요' : (m.sticker ? '😊 이모티콘을 보냈어요' : (m.isCall ? '📹 영상통화를 시작했어요' : (m.text || '새 메시지')));
+                incomingAlert = { sender: sName, text: preview };
+              }
             }
           }
         });
@@ -1679,7 +1899,9 @@
     initialSyncDone = true;
     saveStateLocalOnly();
 
-    if (incomingAlert) {
+    if (incomingCallReq) {
+      showIncomingCallRing(incomingCallReq.member, incomingCallReq.name, incomingCallReq.callId, incomingCallReq.chatId);
+    } else if (incomingAlert) {
       triggerIncomingAlert(incomingAlert.sender, incomingAlert.text);
     }
 
@@ -1693,16 +1915,22 @@
 
   function syncFromCloud(forceRender, callback) {
     var url = getGasUrl();
-    if (!url || isSyncing) {
+    if (!url || isSyncing || inFlightPosts > 0) {
       if (callback) callback(false);
       return;
     }
     isSyncing = true;
+    var reqSeq = mutationSeq;
     var sep = url.indexOf('?') === -1 ? '?' : '&';
     fetch(url + sep + 'action=getState&v=' + lastRemoteVersion + '&t=' + Date.now())
       .then(function(res) { return res.json(); })
       .then(function(data) {
         isSyncing = false;
+        // Discard stale GET if a local mutation happened while GET was in flight
+        if (reqSeq !== mutationSeq || inFlightPosts > 0) {
+          if (callback) callback(true);
+          return;
+        }
         if (data && data.ok && data.unchanged) {
           if (forceRender) refreshUISafely();
           if (callback) callback(true);
@@ -1730,6 +1958,9 @@
       if (callback) callback(null);
       return;
     }
+    inFlightPosts++;
+    mutationSeq++;
+    var mySeq = mutationSeq;
     fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -1737,13 +1968,15 @@
     })
       .then(function(res) { return res.json(); })
       .then(function(data) {
-        if (data && data.ok && data.state) {
+        inFlightPosts = Math.max(0, inFlightPosts - 1);
+        if (data && data.ok && data.state && mySeq === mutationSeq && inFlightPosts === 0) {
           applyRemoteState(data.state);
           refreshUISafely();
         }
         if (callback) callback(data);
       })
       .catch(function() {
+        inFlightPosts = Math.max(0, inFlightPosts - 1);
         if (callback) callback(null);
       });
   }
@@ -2396,6 +2629,33 @@
     populateExistingMemberSelect();
   }
 
+  function getChatParticipantIds(chat) {
+    if (!chat) return [];
+    var rawIds = (chat.id === 'c_family')
+      ? state.members.map(function(m) { return m.id; })
+      : (Array.isArray(chat.memberIds) ? chat.memberIds : []);
+    var seen = {};
+    var valid = [];
+    rawIds.forEach(function(id) {
+      if (id && !seen[id] && getMember(id)) {
+        seen[id] = true;
+        valid.push(id);
+      }
+    });
+    return valid;
+  }
+
+  function getMessageUnreadCount(chat, msg, participantIds) {
+    var pIds = participantIds || getChatParticipantIds(chat);
+    var rb = Array.isArray(msg.readBy) ? msg.readBy.slice() : [];
+    if (msg.senderId && rb.indexOf(msg.senderId) === -1) rb.push(msg.senderId);
+    var readValidCount = 0;
+    pIds.forEach(function(pid) {
+      if (rb.indexOf(pid) !== -1) readValidCount++;
+    });
+    return Math.max(0, pIds.length - readValidCount);
+  }
+
   function getChatUnreadCount(chat) {
     if (!chat || !Array.isArray(chat.messages) || !state.currentUserId) return 0;
     return chat.messages.filter(function(m) {
@@ -2409,7 +2669,8 @@
     if (!chat || !Array.isArray(chat.messages) || !state.currentUserId) return;
     var changed = false;
     chat.messages.forEach(function(m) {
-      if (!Array.isArray(m.readBy)) m.readBy = [m.senderId];
+      if (!Array.isArray(m.readBy)) m.readBy = m.senderId ? [m.senderId] : [];
+      if (m.senderId && m.readBy.indexOf(m.senderId) === -1) m.readBy.push(m.senderId);
       if (m.readBy.indexOf(state.currentUserId) === -1) {
         m.readBy.push(state.currentUserId);
         changed = true;
@@ -3027,14 +3288,15 @@
       return;
     }
 
-    var totalParticipants = chat.isGroup ? Math.max(chat.memberIds.length, state.members.length) : chat.memberIds.length;
+    var participantIds = getChatParticipantIds(chat);
+    var me = getCurrentUser();
 
     box.innerHTML = chat.messages.map(function(msg) {
       var isMe = msg.senderId === state.currentUserId;
+      var canDel = isMe || (me && me.role === 'admin');
       var sender = getMember(msg.senderId);
       var senderName = getMemberDisplayName(msg.senderId);
-      var rb = Array.isArray(msg.readBy) ? msg.readBy : [msg.senderId];
-      var unreadCount = Math.max(0, totalParticipants - rb.length);
+      var unreadCount = getMessageUnreadCount(chat, msg, participantIds);
       var body = '';
       if (msg.isCall) {
         body = '<div class="call-invite-card" data-msg-id="' + msg.id + '">' +
@@ -3045,7 +3307,10 @@
       } else if (msg.sticker) {
         body = '<div data-msg-id="' + msg.id + '">' + renderStickerCardHtml(msg.sticker) + '</div>';
       } else if (msg.image) {
-        body = '<div class="msg-bubble" data-msg-id="' + msg.id + '" style="padding:6px;"><img src="' + msg.image + '" class="msg-img" alt=""></div>';
+        body = '<div class="msg-bubble msg-photo-wrap" data-msg-id="' + msg.id + '" style="padding:6px;">' +
+          '<img src="' + msg.image + '" class="msg-img" alt="">' +
+          (canDel ? '<button type="button" class="msg-photo-del-btn" data-quick-del-msg="' + msg.id + '" title="사진 삭제">🗑️</button>' : '') +
+        '</div>';
       } else {
         body = '<div class="msg-bubble" data-msg-id="' + msg.id + '">' + escHtml(msg.text).replace(/\n/g, '<br>') + '</div>';
       }
@@ -3068,6 +3333,24 @@
         e.stopPropagation();
         var cid = btn.getAttribute('data-call-id') || '';
         startVideoCall(document.getElementById('chat-room-name').textContent, '📹', cid ? { mode: 'guest', callId: cid } : null);
+      });
+    });
+
+    box.querySelectorAll('[data-quick-del-msg]').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var mid = btn.getAttribute('data-quick-del-msg');
+        var targetMsg = chat.messages.find(function(m) { return m.id === mid; });
+        if (!targetMsg) return;
+        if (!confirm('이 사진을 대화방에서 삭제할까요?')) return;
+        chat.messages = chat.messages.filter(function(m) { return m.id !== mid; });
+        if (targetMsg.image) {
+          state.photos = state.photos.filter(function(ph) { return ph.url !== targetMsg.image; });
+        }
+        saveState();
+        pushActionToCloud('deleteMessage', { chatId: activeChatId, msgId: mid, imageUrl: targetMsg.image || '' });
+        renderChatMessages();
+        showToast('사진이 삭제되었습니다.');
       });
     });
 
@@ -3548,15 +3831,17 @@
 
     // 2.6. Push Notification & Baby Voice "오키도키" Setting
     var notifOn = getNotifEnabled();
+    var permState = ('Notification' in window) ? Notification.permission : 'unsupported';
+    var permLabel = permState === 'granted' ? '상단 알림 허용됨 ✅' : (permState === 'denied' ? '브라우저 알림 차단됨 (설정에서 허용 필요)' : '상단 알림 권한 필요');
     html += '<div class="card">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;">' +
         '<div>' +
-          '<div style="font-size:14px;font-weight:800;">🔔 푸시 알림 & 아기목소리 "오키도키"</div>' +
-          '<div style="font-size:12px;color:var(--text-sub);margin-top:2px;">새 메시지가 오면 귀여운 아기목소리로 알려줍니다.</div>' +
+          '<div style="font-size:14px;font-weight:800;">🔔 상단 푸시 알림 & 아기목소리 "오키도키"</div>' +
+          '<div style="font-size:12px;color:var(--text-sub);margin-top:2px;">' + permLabel + '</div>' +
         '</div>' +
         '<button type="button" id="btn-toggle-notif" class="' + (notifOn ? 'btn-primary' : 'btn-outline') + ' btn-sm" style="flex-shrink:0;">' + (notifOn ? '알림 켜짐' : '알림 꺼짐') + '</button>' +
       '</div>' +
-      '<button type="button" id="btn-test-baby-voice" class="btn-secondary btn-sm" style="width:100%;">🔊 아기목소리 "오키도키!" 알림음 테스트</button>' +
+      '<button type="button" id="btn-test-baby-voice" class="btn-secondary btn-sm" style="width:100%;">🔊 상단 알림 + 아기목소리 "오키도키!" 테스트</button>' +
     '</div>';
 
     // 3. Edit My Profile (including YouTube Profile Music)
@@ -3710,11 +3995,28 @@
     var testVoiceBtn = document.getElementById('btn-test-baby-voice');
     if (testVoiceBtn) {
       testVoiceBtn.addEventListener('click', function() {
-        if ('Notification' in window && Notification.permission === 'default') {
-          Notification.requestPermission().catch(function() {});
+        unlockAudioContext();
+        playBabyOkidokiSound('오키도키!');
+        if ('Notification' in window) {
+          if (Notification.permission === 'granted') {
+            showTopBarNotification('오키도키 알림 테스트', '스마트폰 상단 알림창과 아기목소리가 정상 작동해요! 🐰🐱', 'okidoki-test-' + Date.now());
+            showToast('🔔 상단 알림창과 "오키도키!" 소리를 보냈어요!');
+          } else if (Notification.permission === 'default') {
+            Notification.requestPermission().then(function(res) {
+              if (res === 'granted') {
+                showTopBarNotification('오키도키 알림 허용 완료', '이제 새 메시지가 오면 상단 알림창에 뜹니다! 🐰🐱', 'okidoki-test-' + Date.now());
+                showToast('✅ 상단 알림이 허용되었습니다!');
+              } else {
+                showToast('상단 알림 권한이 거부되었습니다. 브라우저 설정에서 허용해 주세요.');
+              }
+              renderCurrentTab();
+            }).catch(function() {});
+          } else {
+            showToast('크롬 주소창 왼쪽 자물쇠(권한)에서 알림을 허용해 주세요.');
+          }
+        } else {
+          showToast('👶 "오키도키!" 알림음 재생 중');
         }
-        playBabyOkidokiSound();
-        showToast('👶 "오키도키!" 알림음 재생 중');
       });
     }
 
@@ -4100,16 +4402,25 @@
         });
       } else {
         vcPeer = new window.Peer(undefined, peerConfig);
-        vcPeer.on('open', function() {
+        var retryCount = 0;
+        function attemptGuestCall() {
+          if (!vcPeer || vcPeer.destroyed || vcRemoteStream) return;
           if (statusEl) statusEl.textContent = '상대방 화면에 연결하는 중...';
           var outgoing = vcPeer.call(opts.callId, vcStream || undefined);
           if (outgoing) {
             vcActiveCall = outgoing;
             bindWebRTCCallEvents(outgoing);
           }
-        });
-        vcPeer.on('error', function() {
-          if (statusEl) statusEl.textContent = '상대방이 아직 통화방에 없거나 종료된 통화입니다.';
+        }
+        vcPeer.on('open', attemptGuestCall);
+        vcPeer.on('error', function(err) {
+          if (err && err.type === 'peer-unavailable' && retryCount < 4) {
+            retryCount++;
+            if (statusEl) statusEl.textContent = '상대방 연결 재시도 중... (' + retryCount + '/4)';
+            setTimeout(attemptGuestCall, 1800);
+          } else if (statusEl) {
+            statusEl.textContent = '상대방이 아직 통화방에 없거나 종료된 통화입니다.';
+          }
         });
       }
     } catch (e) {
@@ -4407,9 +4718,33 @@
       showToast('카메라 방향을 전환했습니다.');
     });
     initPipDragAndTap();
+
+    var incAccept = document.getElementById('btn-inc-accept');
+    if (incAccept) {
+      incAccept.addEventListener('click', function() {
+        unlockAudioContext();
+        var data = incomingCallData;
+        stopIncomingCallRing();
+        if (!data) return;
+        if (data.chatId) {
+          openChatRoom(data.chatId);
+        }
+        startVideoCall(data.callerName + '님과 영상통화', data.callerEmoji || '📹', { mode: 'guest', callId: data.callId });
+      });
+    }
+    var incDecline = document.getElementById('btn-inc-decline');
+    if (incDecline) {
+      incDecline.addEventListener('click', function() {
+        stopIncomingCallRing();
+        showToast('영상통화를 거절했습니다.');
+      });
+    }
+
+    document.addEventListener('pointerdown', unlockAudioContext, { once: true });
   }
 
   function init() {
+    registerOkidokiServiceWorker();
     initGasUrlFromQuery();
     loadState();
     seedKnownMessages();
