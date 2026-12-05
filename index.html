@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- okidoki-real-v14-fix-4-issues -->
+<!-- okidoki-real-v14.1-readers-fix -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -1969,9 +1969,14 @@
       .then(function(res) { return res.json(); })
       .then(function(data) {
         inFlightPosts = Math.max(0, inFlightPosts - 1);
-        if (data && data.ok && data.state && mySeq === mutationSeq && inFlightPosts === 0) {
-          applyRemoteState(data.state);
-          refreshUISafely();
+        if (data && data.ok) {
+          if ((action === 'deleteMessage' || action === 'deleteChat' || action === 'clearChat' || action === 'deletePhoto') && (!data.serverVersion || data.serverVersion < 2)) {
+            showToast('⚠️ 구글 앱스 스크립트를 새 버전으로 배포해야 삭제가 유지됩니다!');
+          }
+          if (data.state && mySeq === mutationSeq && inFlightPosts === 0) {
+            applyRemoteState(data.state);
+            refreshUISafely();
+          }
         }
         if (callback) callback(data);
       })
@@ -2647,13 +2652,13 @@
 
   function getMessageUnreadCount(chat, msg, participantIds) {
     var pIds = participantIds || getChatParticipantIds(chat);
-    var rb = Array.isArray(msg.readBy) ? msg.readBy.slice() : [];
-    if (msg.senderId && rb.indexOf(msg.senderId) === -1) rb.push(msg.senderId);
-    var readValidCount = 0;
-    pIds.forEach(function(pid) {
-      if (rb.indexOf(pid) !== -1) readValidCount++;
+    var otherTargets = pIds.filter(function(pid) { return pid !== msg.senderId; });
+    var rb = Array.isArray(msg.readBy) ? msg.readBy : [];
+    var readOtherCount = 0;
+    otherTargets.forEach(function(pid) {
+      if (rb.indexOf(pid) !== -1) readOtherCount++;
     });
-    return Math.max(0, pIds.length - readValidCount);
+    return Math.max(0, otherTargets.length - readOtherCount);
   }
 
   function getChatUnreadCount(chat) {
@@ -3194,8 +3199,11 @@
     if (!msg) return;
     var me = getCurrentUser();
     var canDelete = (msg.senderId === state.currentUserId) || (me && me.role === 'admin');
-    var rb = Array.isArray(msg.readBy) ? msg.readBy : [msg.senderId];
-    var readNames = rb.map(function(id) { return getMemberDisplayName(id); }).join(', ');
+    var rb = Array.isArray(msg.readBy) ? msg.readBy : [];
+    var otherReaders = rb.filter(function(id) { return id && id !== msg.senderId; });
+    var readNames = otherReaders.length > 0
+      ? otherReaders.map(function(id) { return getMemberDisplayName(id); }).join(', ')
+      : '아직 없음';
 
     var previewHtml = '';
     if (msg.image) {
@@ -3211,7 +3219,7 @@
       previewHtml +
       '<div style="font-size:12px;color:var(--text-sub);margin-bottom:12px;">' +
         '<b>보낸 사람:</b> ' + escHtml(getMemberDisplayName(msg.senderId)) + ' · ' + formatTime(msg.ts) + '<br>' +
-        '<b>읽은 사람 (' + rb.length + '명):</b> ' + escHtml(readNames) +
+        '<b>읽은 사람 (' + otherReaders.length + '명):</b> ' + escHtml(readNames) +
       '</div>' +
       '<div class="col-gap">' +
         (canDelete ? '<button type="button" class="btn-danger-solid" id="btn-confirm-del-msg">🗑️ ' + (msg.image ? '이 사진 삭제하기' : '이 대화 삭제하기') + '</button>' : '<div style="font-size:12px;color:var(--text-muted);text-align:center;">본인이 보낸 메시지 또는 방장만 삭제할 수 있습니다.</div>') +
