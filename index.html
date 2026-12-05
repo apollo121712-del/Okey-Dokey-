@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- okidoki-real-v14.1-readers-fix -->
+<!-- okidoki-real-v15-security-patch -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -1519,7 +1519,19 @@
 (function() {
   'use strict';
 
-  var ENTRY_CODE = 'okidoki2026';
+  var ENTRY_CODE_KEY = 'okidoki_verified_code_v15';
+
+  function getSavedEntryCode() {
+    try { return (localStorage.getItem(ENTRY_CODE_KEY) || '').trim(); } catch (e) { return ''; }
+  }
+
+  function setSavedEntryCode(code) {
+    try {
+      var clean = (code || '').trim();
+      if (clean) localStorage.setItem(ENTRY_CODE_KEY, clean);
+      else localStorage.removeItem(ENTRY_CODE_KEY);
+    } catch (e) {}
+  }
   var STORAGE_KEY = 'okidoki_v9_real_state';
   var PAD_STORAGE_KEY = 'okidoki_bottom_pad';
   var AUTOPLAY_STORAGE_KEY = 'okidoki_music_autoplay';
@@ -1809,8 +1821,8 @@
   }
 
   // ===== Google Drive (Apps Script) Cloud Sync =====
-  var DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbwmy_w2_ypFnLsesrhvTDggNEYBzWr31ydLsU88vDB1OEalsfHHS9n0FFePMWsLd2zcjQ/exec';
-  var GAS_URL_KEY = 'okidoki_gas_url';
+  var DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbzI8KPJm_yJmt0s4zIYAvmwLlGnW-aJhUtFOlMxjBJ7-69MgD_dD0zzBF1-oYG50B-omg/exec';
+  var GAS_URL_KEY = 'okidoki_gas_url_v2';
   var syncTimer = null;
   var lastRemoteVersion = 0;
   var isSyncing = false;
@@ -1913,20 +1925,30 @@
     return true;
   }
 
-  function syncFromCloud(forceRender, callback) {
+  function syncFromCloud(forceRender, callback, overrideCode) {
     var url = getGasUrl();
-    if (!url || isSyncing || inFlightPosts > 0) {
-      if (callback) callback(false);
+    var code = (overrideCode !== undefined) ? overrideCode : getSavedEntryCode();
+    if (!url || !code || isSyncing || inFlightPosts > 0) {
+      if (callback) callback(false, 'NO_CODE');
       return;
     }
     isSyncing = true;
     var reqSeq = mutationSeq;
     var sep = url.indexOf('?') === -1 ? '?' : '&';
-    fetch(url + sep + 'action=getState&v=' + lastRemoteVersion + '&t=' + Date.now())
+    fetch(url + sep + 'action=getState&code=' + encodeURIComponent(code) + '&v=' + lastRemoteVersion + '&t=' + Date.now())
       .then(function(res) { return res.json(); })
       .then(function(data) {
         isSyncing = false;
-        // Discard stale GET if a local mutation happened while GET was in flight
+        if (data && data.error === 'INVALID_CODE') {
+          if (overrideCode === undefined) {
+            setSavedEntryCode('');
+            clearTimeout(syncTimer);
+            showAuthScreen();
+            showToast('입장 코드가 변경되었습니다. 새 코드를 입력해 주세요.');
+          }
+          if (callback) callback(false, 'INVALID_CODE');
+          return;
+        }
         if (reqSeq !== mutationSeq || inFlightPosts > 0) {
           if (callback) callback(true);
           return;
@@ -1948,13 +1970,14 @@
       })
       .catch(function() {
         isSyncing = false;
-        if (callback) callback(false);
+        if (callback) callback(false, 'NETWORK');
       });
   }
 
   function pushActionToCloud(action, payload, callback) {
     var url = getGasUrl();
-    if (!url) {
+    var code = getSavedEntryCode();
+    if (!url || !code) {
       if (callback) callback(null);
       return;
     }
@@ -1964,11 +1987,19 @@
     fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: action, payload: payload })
+      body: JSON.stringify({ action: action, code: code, payload: payload })
     })
       .then(function(res) { return res.json(); })
       .then(function(data) {
         inFlightPosts = Math.max(0, inFlightPosts - 1);
+        if (data && data.error === 'INVALID_CODE') {
+          setSavedEntryCode('');
+          clearTimeout(syncTimer);
+          showAuthScreen();
+          showToast('입장 코드 인증이 만료되었습니다. 다시 입력해 주세요.');
+          if (callback) callback(data);
+          return;
+        }
         if (data && data.ok) {
           if ((action === 'deleteMessage' || action === 'deleteChat' || action === 'clearChat' || action === 'deletePhoto') && (!data.serverVersion || data.serverVersion < 2)) {
             showToast('⚠️ 구글 앱스 스크립트를 새 버전으로 배포해야 삭제가 유지됩니다!');
@@ -1988,7 +2019,8 @@
 
   function uploadImageToCloudOrLocal(dataUrl, prefix, callback) {
     var url = getGasUrl();
-    if (!url) {
+    var code = getSavedEntryCode();
+    if (!url || !code) {
       callback(dataUrl);
       return;
     }
@@ -2000,6 +2032,7 @@
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'uploadImage',
+        code: code,
         payload: { filename: fname, mimeType: 'image/jpeg', base64: b64 }
       })
     })
@@ -3734,6 +3767,25 @@
       document.getElementById('btn-cancel-leave').addEventListener('click', closeModal);
       document.getElementById('btn-confirm-leave').addEventListener('click', function() {
         var pin = (document.getElementById('input-leave-pin').value || '').trim();
+        if (!/^\d{4}$/.test(pin)) {
+          showToast('4자리 숫자 비밀번호(PIN)를 입력해 주세요.');
+          return;
+        }
+        if (getGasUrl()) {
+          showToast('탈퇴 처리 중...');
+          pushActionToCloud('selfLeave', { memberId: me.id, pin: pin }, function(data) {
+            if (data && data.ok) {
+              state.currentUserId = null;
+              saveStateLocalOnly();
+              closeModal();
+              showAuthScreen();
+              showToast('탈퇴가 완료되었습니다.');
+            } else {
+              showToast('4자리 비밀번호(PIN)가 일치하지 않습니다.');
+            }
+          });
+          return;
+        }
         if (pin !== me.pin) {
           showToast('4자리 비밀번호(PIN)가 일치하지 않습니다.');
           return;
@@ -3922,7 +3974,7 @@
 
     html += '<div class="card">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">' +
-        '<div><div style="font-size:13px;font-weight:800;">🔑 가족 입장 코드</div><div style="font-size:15px;font-weight:800;color:var(--primary-dark);">' + ENTRY_CODE + '</div></div>' +
+        '<div><div style="font-size:13px;font-weight:800;">🔑 가족 입장 코드 (보안 보호 중)</div><div style="font-size:15px;font-weight:800;color:var(--primary-dark);">' + escHtml(getSavedEntryCode() || '인증됨') + '</div></div>' +
         '<button type="button" class="btn-secondary btn-sm" id="btn-copy-code">코드 복사</button>' +
       '</div>' +
       adminToolsHtml +
@@ -4116,14 +4168,16 @@
     });
 
     document.getElementById('btn-copy-code').addEventListener('click', function() {
+      var savedCode = getSavedEntryCode();
+      if (!savedCode) { showToast('저장된 입장 코드가 없습니다.'); return; }
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(ENTRY_CODE).then(function() {
-          showToast('입장 코드(' + ENTRY_CODE + ')가 복사되었습니다!');
+        navigator.clipboard.writeText(savedCode).then(function() {
+          showToast('입장 코드(' + savedCode + ')가 복사되었습니다!');
         }).catch(function() {
-          showToast('입장 코드: ' + ENTRY_CODE);
+          showToast('입장 코드: ' + savedCode);
         });
       } else {
-        showToast('입장 코드: ' + ENTRY_CODE);
+        showToast('입장 코드: ' + savedCode);
       }
     });
 
@@ -4133,10 +4187,19 @@
         var targetId = document.getElementById('select-reset-pin').value;
         var target = getMember(targetId);
         if (!target) return;
-        target.pin = '0000';
-        saveState();
-        pushActionToCloud('upsertMember', { member: target });
-        showToast(target.name + '님의 PIN을 0000으로 초기화했습니다.');
+        if (getGasUrl()) {
+          pushActionToCloud('resetPin', { adminId: me.id, targetId: targetId }, function(data) {
+            if (data && data.ok) {
+              showToast(target.name + '님의 PIN을 0000으로 초기화했습니다.');
+            } else {
+              showToast('PIN 초기화에 실패했습니다.');
+            }
+          });
+        } else {
+          target.pin = '0000';
+          saveState();
+          showToast(target.name + '님의 PIN을 0000으로 초기화했습니다.');
+        }
       });
     }
 
@@ -4534,12 +4597,7 @@
 
   function bindEvents() {
     var codeInput = document.getElementById('input-entry-code');
-    function handleVerifyCode() {
-      var val = (codeInput.value || '').trim().toLowerCase();
-      if (val !== ENTRY_CODE) {
-        showToast('입장 코드가 올바르지 않습니다.');
-        return;
-      }
+    function proceedAfterCodeVerified() {
       document.getElementById('auth-step-code').classList.add('hidden');
       document.getElementById('auth-step-mode').classList.remove('hidden');
       populateExistingMemberSelect();
@@ -4549,6 +4607,32 @@
         switchAuthMode('existing');
       }
       showToast('가족 입장 코드가 확인되었습니다!');
+    }
+
+    function handleVerifyCode() {
+      var val = (codeInput.value || '').trim();
+      if (!val) {
+        showToast('가족 입장 코드를 입력해 주세요.');
+        return;
+      }
+      if (getGasUrl()) {
+        showToast('입장 코드 확인 중...');
+        lastRemoteVersion = 0;
+        syncFromCloud(false, function(ok, errCode) {
+          if (ok) {
+            setSavedEntryCode(val);
+            startCloudPolling();
+            proceedAfterCodeVerified();
+          } else if (errCode === 'INVALID_CODE') {
+            showToast('입장 코드가 올바르지 않습니다. (대소문자 구분)');
+          } else {
+            showToast('서버 연결 확인 실패. 잠시 후 다시 시도해 주세요.');
+          }
+        }, val);
+        return;
+      }
+      setSavedEntryCode(val);
+      proceedAfterCodeVerified();
     }
 
     document.getElementById('btn-verify-code').addEventListener('click', handleVerifyCode);
@@ -4569,6 +4653,25 @@
       var pin = (document.getElementById('input-existing-pin').value || '').trim();
       var m = getMember(id);
       if (!m) return;
+      if (!/^\d{4}$/.test(pin)) {
+        showToast('4자리 숫자 PIN을 입력해 주세요.');
+        return;
+      }
+      if (getGasUrl()) {
+        showToast('비밀번호 확인 중...');
+        pushActionToCloud('verifyLogin', { memberId: id, pin: pin }, function(data) {
+          if (data && data.ok) {
+            document.getElementById('input-existing-pin').value = '';
+            enterMainApp(id);
+            showToast(m.name + '님, 환영합니다!');
+          } else if (data && data.error === 'INVALID_PIN') {
+            showToast('4자리 PIN이 일치하지 않습니다.');
+          } else {
+            showToast('로그인 확인 실패. 잠시 후 다시 시도해 주세요.');
+          }
+        });
+        return;
+      }
       if (pin !== m.pin) {
         showToast('4자리 PIN이 일치하지 않습니다.');
         return;
@@ -4761,11 +4864,6 @@
     applyAppIconsAndManifest();
     syncViewportHeight();
     updateAuthCloudStatusUI();
-    if (getGasUrl()) {
-      syncFromCloud(true);
-      startCloudPolling();
-    }
-
     try {
       window.addEventListener('resize', syncViewportHeight);
       if (window.visualViewport) {
@@ -4773,7 +4871,13 @@
       }
     } catch (e) {}
 
-    if (state.currentUserId && getMember(state.currentUserId)) {
+    var hasCode = !!getSavedEntryCode();
+    if (getGasUrl() && hasCode) {
+      syncFromCloud(true);
+      startCloudPolling();
+    }
+
+    if (hasCode && state.currentUserId && getMember(state.currentUserId)) {
       enterMainApp(state.currentUserId);
     } else {
       showAuthScreen();
