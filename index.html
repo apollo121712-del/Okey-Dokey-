@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- okidoki-real-v16-firebase-realtime-hybrid -->
+<!-- okidoki-real-v17-group-p2p-videocall -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -869,6 +869,52 @@
     z-index: 1;
     background: #141312;
   }
+  #vc-remote-grid {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    gap: 4px;
+    padding: 4px;
+    background: #141312;
+  }
+  #vc-remote-grid.grid-2 {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+  #vc-remote-grid.grid-3, #vc-remote-grid.grid-4 {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+  #vc-remote-grid.grid-5, #vc-remote-grid.grid-6 {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr 1fr;
+  }
+  .vc-grid-tile {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 12px;
+    background: #23211F;
+  }
+  .vc-grid-tile video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .vc-grid-name {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    background: rgba(0, 0, 0, 0.62);
+    color: #fff;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
   #vc-top-hud {
     position: absolute;
     top: 14px;
@@ -1453,6 +1499,7 @@
   <div id="video-call-overlay" class="hidden">
     <div class="vc-stage" id="vc-stage">
       <video id="vc-main-video" autoplay playsinline class="hidden"></video>
+      <div id="vc-remote-grid" class="hidden"></div>
       <div id="vc-top-hud" class="hidden">
         <span id="vc-top-hud-title">영상통화</span>
         <span id="vc-top-hud-timer">00:00</span>
@@ -2449,6 +2496,11 @@
   var vcActiveCall = null;
   var vcSwapped = false;
   var vcCallEmoji = '🐰🐱';
+  var vcRemotePeers = {};
+  var vcRoomPeersRef = null;
+  var vcMyPeerRef = null;
+  var vcCurrentCallId = '';
+  var vcBaseTitle = '오키도키 영상통화';
   var isComposing = false;
 
   // Extract YouTube Video ID from standard, mobile, music, shorts, youtu.be URLs
@@ -4577,8 +4629,28 @@
     }
   }
 
+  function getConnectedRemoteList() {
+    var list = [];
+    Object.keys(vcRemotePeers).forEach(function(pid) {
+      var info = vcRemotePeers[pid];
+      if (info && info.stream) {
+        list.push({ peerId: pid, stream: info.stream, name: info.name || '가족' });
+      }
+    });
+    return list;
+  }
+
+  function updateCallHudTitle(remoteCount) {
+    var totalCount = remoteCount + 1;
+    var hudTitle = document.getElementById('vc-top-hud-title');
+    if (hudTitle) {
+      hudTitle.textContent = remoteCount >= 2 ? (vcBaseTitle + ' · ' + totalCount + '명') : vcBaseTitle;
+    }
+  }
+
   function applyVideoStreamsToLayout() {
     var mainVid = document.getElementById('vc-main-video');
+    var gridEl = document.getElementById('vc-remote-grid');
     var pipVid = document.getElementById('vc-pip-video');
     var pipPlaceholder = document.getElementById('vc-pip-placeholder');
     var pipPlaceholderText = document.getElementById('vc-pip-placeholder-text');
@@ -4587,11 +4659,86 @@
     var simInfo = document.getElementById('vc-sim-info');
     var topHud = document.getElementById('vc-top-hud');
 
-    // Default (vcSwapped === false): Big = Remote, Small = Local
-    // Swapped (vcSwapped === true):  Big = Local,  Small = Remote
-    var mainStream = vcSwapped ? vcStream : vcRemoteStream;
+    var remotes = getConnectedRemoteList();
+    updateCallHudTitle(remotes.length);
+
+    // Multi-party mode (2+ remote participants => 3~6 total)
+    if (remotes.length >= 2) {
+      vcSwapped = false;
+      if (mainVid) {
+        mainVid.classList.add('hidden');
+        mainVid.srcObject = null;
+      }
+      if (simInfo) simInfo.classList.add('hidden');
+      if (topHud) topHud.classList.remove('hidden');
+
+      if (gridEl) {
+        gridEl.classList.remove('hidden');
+        var countClass = 'grid-' + Math.min(6, Math.max(2, remotes.length));
+        gridEl.className = countClass;
+
+        // Reuse existing tiles to avoid video flicker
+        var activeIds = {};
+        remotes.slice(0, 6).forEach(function(r) {
+          activeIds[r.peerId] = true;
+          var tileId = 'vc-tile-' + r.peerId.replace(/[^a-zA-Z0-9_-]/g, '_');
+          var tile = document.getElementById(tileId);
+          if (!tile) {
+            tile = document.createElement('div');
+            tile.id = tileId;
+            tile.className = 'vc-grid-tile';
+            tile.setAttribute('data-peer-id', r.peerId);
+            var vid = document.createElement('video');
+            vid.autoplay = true;
+            vid.playsInline = true;
+            var lbl = document.createElement('span');
+            lbl.className = 'vc-grid-name';
+            tile.appendChild(vid);
+            tile.appendChild(lbl);
+            gridEl.appendChild(tile);
+          }
+          var vEl = tile.querySelector('video');
+          var lEl = tile.querySelector('.vc-grid-name');
+          if (lEl) lEl.textContent = r.name || '가족';
+          setVideoElementStream(vEl, r.stream, false);
+        });
+
+        Array.prototype.slice.call(gridEl.querySelectorAll('.vc-grid-tile')).forEach(function(t) {
+          var pid = t.getAttribute('data-peer-id');
+          if (!activeIds[pid]) {
+            var tv = t.querySelector('video');
+            if (tv) tv.srcObject = null;
+            t.parentNode.removeChild(t);
+          }
+        });
+      }
+
+      // Local video stays in draggable PiP
+      setVideoElementStream(pipVid, vcStream, true);
+      if (pipLabel) pipLabel.textContent = '나';
+      if (vcStream) {
+        pipVid.classList.remove('hidden');
+        if (pipPlaceholder) pipPlaceholder.classList.add('hidden');
+      } else {
+        pipVid.classList.add('hidden');
+        if (pipPlaceholder) pipPlaceholder.classList.remove('hidden');
+        if (pipEmoji) pipEmoji.textContent = '📷';
+        if (pipPlaceholderText) pipPlaceholderText.textContent = '내 화면 없음';
+      }
+      return;
+    }
+
+    // 1:1 mode (0 or 1 remote participant)
+    if (gridEl) {
+      gridEl.classList.add('hidden');
+      gridEl.innerHTML = '';
+    }
+    var singleRemoteStream = remotes.length === 1 ? remotes[0].stream : vcRemoteStream;
+    var singleRemoteName = remotes.length === 1 ? remotes[0].name : '상대방';
+
+    var mainStream = vcSwapped ? vcStream : singleRemoteStream;
     var mainIsLocal = vcSwapped;
-    var pipStream = vcSwapped ? vcRemoteStream : vcStream;
+    var pipStream = vcSwapped ? singleRemoteStream : vcStream;
     var pipIsLocal = !vcSwapped;
 
     setVideoElementStream(mainVid, mainStream, mainIsLocal);
@@ -4606,7 +4753,7 @@
     }
 
     setVideoElementStream(pipVid, pipStream, pipIsLocal);
-    if (pipLabel) pipLabel.textContent = pipIsLocal ? '나' : '상대방';
+    if (pipLabel) pipLabel.textContent = pipIsLocal ? '나' : (singleRemoteName || '상대방');
     if (pipStream) {
       pipVid.classList.remove('hidden');
       if (pipPlaceholder) pipPlaceholder.classList.add('hidden');
@@ -4619,6 +4766,10 @@
   }
 
   function swapVideoCallScreens() {
+    if (getConnectedRemoteList().length >= 2) {
+      showToast('다자간 통화 중에는 분할 화면으로 자동 표시됩니다.');
+      return;
+    }
     vcSwapped = !vcSwapped;
     applyVideoStreamsToLayout();
     showToast(vcSwapped ? '큰 화면: 내 얼굴 · 작은 화면: 상대방' : '큰 화면: 상대방 · 작은 화면: 내 얼굴');
@@ -4694,6 +4845,21 @@
   }
 
   function cleanupPeerConnection() {
+    if (vcRoomPeersRef) {
+      try { vcRoomPeersRef.off(); } catch (e) {}
+      vcRoomPeersRef = null;
+    }
+    if (vcMyPeerRef) {
+      try { vcMyPeerRef.remove(); } catch (e) {}
+      vcMyPeerRef = null;
+    }
+    Object.keys(vcRemotePeers).forEach(function(pid) {
+      var info = vcRemotePeers[pid];
+      if (info && info.call) {
+        try { info.call.close(); } catch (e) {}
+      }
+    });
+    vcRemotePeers = {};
     if (vcActiveCall) {
       try { vcActiveCall.close(); } catch (e) {}
       vcActiveCall = null;
@@ -4703,24 +4869,45 @@
       vcPeer = null;
     }
     vcRemoteStream = null;
+    vcCurrentCallId = '';
   }
 
-  function bindWebRTCCallEvents(call) {
-    var statusEl = document.getElementById('vc-status');
+  function registerRemoteCall(peerId, call, peerName) {
+    if (!peerId || !call) return;
+    if (!vcRemotePeers[peerId]) {
+      vcRemotePeers[peerId] = { call: call, stream: null, name: peerName || '가족' };
+    } else {
+      vcRemotePeers[peerId].call = call;
+      if (peerName) vcRemotePeers[peerId].name = peerName;
+    }
+
     call.on('stream', function(remoteStream) {
+      if (!vcRemotePeers[peerId]) {
+        vcRemotePeers[peerId] = { call: call, stream: remoteStream, name: peerName || '가족' };
+      } else {
+        vcRemotePeers[peerId].stream = remoteStream;
+      }
       vcRemoteStream = remoteStream;
-      if (statusEl) statusEl.textContent = '상대방과 영상통화 연결됨';
-      applyVideoStreamsToLayout();
-      showToast('상대방 화면이 연결되었습니다!');
-    });
-    call.on('close', function() {
-      vcRemoteStream = null;
-      if (statusEl) statusEl.textContent = '상대방이 통화를 종료했습니다.';
+      var statusEl = document.getElementById('vc-status');
+      if (statusEl) statusEl.textContent = '영상통화 연결됨';
       applyVideoStreamsToLayout();
     });
-    call.on('error', function() {
-      if (statusEl) statusEl.textContent = '연결이 불안정합니다. 다시 시도해 주세요.';
-    });
+
+    function handlePeerDrop() {
+      if (vcRemotePeers[peerId]) {
+        delete vcRemotePeers[peerId];
+      }
+      var leftRemotes = getConnectedRemoteList();
+      vcRemoteStream = leftRemotes.length > 0 ? leftRemotes[0].stream : null;
+      var statusEl = document.getElementById('vc-status');
+      if (leftRemotes.length === 0 && statusEl) {
+        statusEl.textContent = '다른 가족의 참여를 기다리는 중...';
+      }
+      applyVideoStreamsToLayout();
+    }
+
+    call.on('close', handlePeerDrop);
+    call.on('error', handlePeerDrop);
   }
 
   function initPeerConnection(opts) {
@@ -4735,6 +4922,7 @@
       return;
     }
 
+    vcCurrentCallId = opts.callId;
     var peerConfig = {
       config: {
         iceServers: [
@@ -4745,6 +4933,76 @@
       }
     };
 
+    // Multi-party P2P Mesh via Firebase RTDB room signaling (supports 2~6 people)
+    if (isFirebaseActive() && fbDb && fbBasePath) {
+      try {
+        vcPeer = new window.Peer(undefined, peerConfig);
+        var me = getCurrentUser();
+        var myName = me ? me.name : '가족';
+
+        vcPeer.on('call', function(incomingCall) {
+          var callerMeta = incomingCall.metadata || {};
+          incomingCall.answer(vcStream || undefined);
+          registerRemoteCall(incomingCall.peer, incomingCall, callerMeta.name || '가족');
+        });
+
+        vcPeer.on('open', function(myPeerId) {
+          if (statusEl) statusEl.textContent = '가족이 참여하기를 기다리는 중... (최대 6명)';
+          vcRoomPeersRef = fbDb.ref(fbBasePath + '/calls/' + opts.callId + '/peers');
+          vcMyPeerRef = vcRoomPeersRef.child(myPeerId);
+
+          vcMyPeerRef.set({
+            peerId: myPeerId,
+            userId: state.currentUserId || '',
+            name: myName,
+            joinedAt: Date.now()
+          }).catch(function() {});
+          try { vcMyPeerRef.onDisconnect().remove(); } catch (e) {}
+
+          vcRoomPeersRef.on('value', function(snap) {
+            var peersMap = snap.val() || {};
+            var activePeerIds = Object.keys(peersMap);
+
+            // Remove peers who left the room
+            Object.keys(vcRemotePeers).forEach(function(pid) {
+              if (!peersMap[pid]) {
+                try { if (vcRemotePeers[pid].call) vcRemotePeers[pid].call.close(); } catch (e) {}
+                delete vcRemotePeers[pid];
+              }
+            });
+
+            // Connect to other peers deterministically (only call peers with lexicographically smaller ID to avoid glare)
+            activePeerIds.forEach(function(otherPid) {
+              if (otherPid === myPeerId) return;
+              var otherInfo = peersMap[otherPid] || {};
+              if (vcRemotePeers[otherPid]) {
+                if (otherInfo.name) vcRemotePeers[otherPid].name = otherInfo.name;
+                return;
+              }
+              if (otherPid < myPeerId) {
+                var outgoing = vcPeer.call(otherPid, vcStream || undefined, {
+                  metadata: { name: myName, userId: state.currentUserId || '' }
+                });
+                if (outgoing) {
+                  registerRemoteCall(otherPid, outgoing, otherInfo.name || '가족');
+                }
+              }
+            });
+
+            applyVideoStreamsToLayout();
+          });
+        });
+
+        vcPeer.on('error', function() {
+          if (statusEl) statusEl.textContent = '연결 대기 중 (가족이 참여하면 자동 연결됩니다)';
+        });
+        return;
+      } catch (e) {
+        console.warn('Multi-party PeerJS init error:', e);
+      }
+    }
+
+    // Fallback 1:1 Host/Guest mode if Firebase is unavailable
     try {
       if (opts.mode === 'host') {
         vcPeer = new window.Peer(opts.callId, peerConfig);
@@ -4754,31 +5012,15 @@
         vcPeer.on('call', function(incomingCall) {
           vcActiveCall = incomingCall;
           incomingCall.answer(vcStream || undefined);
-          bindWebRTCCallEvents(incomingCall);
-        });
-        vcPeer.on('error', function() {
-          if (statusEl) statusEl.textContent = '연결 대기 중 (상대방이 참여하면 자동 연결됩니다)';
+          registerRemoteCall(incomingCall.peer, incomingCall, '상대방');
         });
       } else {
         vcPeer = new window.Peer(undefined, peerConfig);
-        var retryCount = 0;
-        function attemptGuestCall() {
-          if (!vcPeer || vcPeer.destroyed || vcRemoteStream) return;
-          if (statusEl) statusEl.textContent = '상대방 화면에 연결하는 중...';
+        vcPeer.on('open', function() {
           var outgoing = vcPeer.call(opts.callId, vcStream || undefined);
           if (outgoing) {
             vcActiveCall = outgoing;
-            bindWebRTCCallEvents(outgoing);
-          }
-        }
-        vcPeer.on('open', attemptGuestCall);
-        vcPeer.on('error', function(err) {
-          if (err && err.type === 'peer-unavailable' && retryCount < 4) {
-            retryCount++;
-            if (statusEl) statusEl.textContent = '상대방 연결 재시도 중... (' + retryCount + '/4)';
-            setTimeout(attemptGuestCall, 1800);
-          } else if (statusEl) {
-            statusEl.textContent = '상대방이 아직 통화방에 없거나 종료된 통화입니다.';
+            registerRemoteCall(opts.callId, outgoing, '상대방');
           }
         });
       }
@@ -4790,9 +5032,11 @@
   function startVideoCall(title, emoji, opts) {
     var ov = document.getElementById('video-call-overlay');
     var cleanTitle = title || '오키도키 영상통화';
+    vcBaseTitle = cleanTitle;
     vcCallEmoji = emoji || '🐰🐱';
     vcSwapped = false;
     vcRemoteStream = null;
+    vcRemotePeers = {};
 
     document.getElementById('vc-title').textContent = cleanTitle;
     document.getElementById('vc-top-hud-title').textContent = cleanTitle;
@@ -4835,16 +5079,19 @@
           vcStream.getAudioTracks().forEach(function(t) { t.enabled = vcMicOn; });
           vcStream.getVideoTracks().forEach(function(t) { t.enabled = vcCamOn; });
 
-          // If already in an active WebRTC call (e.g., flipped camera), replace outgoing video track
-          if (vcActiveCall && vcActiveCall.peerConnection) {
-            var newVideoTrack = vcStream.getVideoTracks()[0];
-            if (newVideoTrack) {
-              vcActiveCall.peerConnection.getSenders().forEach(function(sender) {
-                if (sender.track && sender.track.kind === 'video') {
-                  sender.replaceTrack(newVideoTrack).catch(function() {});
-                }
-              });
-            }
+          // Replace outgoing video track on ALL connected peers (multi-party + 1:1)
+          var newVideoTrack = vcStream.getVideoTracks()[0];
+          if (newVideoTrack) {
+            Object.keys(vcRemotePeers).forEach(function(pid) {
+              var info = vcRemotePeers[pid];
+              if (info && info.call && info.call.peerConnection) {
+                info.call.peerConnection.getSenders().forEach(function(sender) {
+                  if (sender.track && sender.track.kind === 'video') {
+                    sender.replaceTrack(newVideoTrack).catch(function() {});
+                  }
+                });
+              }
+            });
           }
 
           applyVideoStreamsToLayout();
@@ -4877,8 +5124,13 @@
     stopCameraStream();
     var mainVid = document.getElementById('vc-main-video');
     var pipVid = document.getElementById('vc-pip-video');
+    var gridEl = document.getElementById('vc-remote-grid');
     if (mainVid) mainVid.srcObject = null;
     if (pipVid) pipVid.srcObject = null;
+    if (gridEl) {
+      gridEl.innerHTML = '';
+      gridEl.classList.add('hidden');
+    }
     document.getElementById('video-call-overlay').classList.add('hidden');
     showToast('영상통화가 종료되었습니다.');
   }
