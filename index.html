@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- okidoki-real-v15-security-patch -->
+<!-- okidoki-real-v16-firebase-realtime-hybrid -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -13,6 +13,8 @@
 <link id="dynamic-apple-icon" rel="apple-touch-icon" href="">
 <link id="dynamic-manifest" rel="manifest" href="">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <style>
   :root {
     --bg: #FFFDF8;
@@ -1829,6 +1831,264 @@
   var inFlightPosts = 0;
   var mutationSeq = 0;
 
+  // ===== Firebase Realtime Database (0.1s Real-time Chat & Video Call Ring) =====
+  var FIREBASE_DB_URL = 'https://okidoki-4b1ae-default-rtdb.asia-southeast1.firebasedatabase.app';
+  var fbDb = null;
+  var fbChatsRef = null;
+  var fbBasePath = '';
+  var firebaseReady = false;
+  var firebaseSeeded = false;
+  var firebaseInitialSnapDone = false;
+
+  function isFirebaseActive() {
+    return !!(fbDb && fbChatsRef && fbBasePath);
+  }
+
+  function objToArray(val) {
+    if (!val) return [];
+    if (Array.isArray(val)) return val.filter(Boolean);
+    if (typeof val === 'object') {
+      return Object.keys(val).map(function(k) { return val[k]; }).filter(Boolean);
+    }
+    return [];
+  }
+
+  function readByToArray(rb, senderId) {
+    var arr = [];
+    if (Array.isArray(rb)) {
+      rb.forEach(function(id) { if (id && arr.indexOf(id) === -1) arr.push(id); });
+    } else if (rb && typeof rb === 'object') {
+      Object.keys(rb).forEach(function(id) {
+        if (rb[id] && arr.indexOf(id) === -1) arr.push(id);
+      });
+    }
+    if (senderId && arr.indexOf(senderId) === -1) arr.push(senderId);
+    return arr;
+  }
+
+  function serializeChatForFirebase(c) {
+    var msgsMap = {};
+    (c.messages || []).forEach(function(m) {
+      if (!m || !m.id) return;
+      var rbMap = {};
+      var rbArr = readByToArray(m.readBy, m.senderId);
+      rbArr.forEach(function(uid) { rbMap[uid] = true; });
+      msgsMap[m.id] = {
+        id: m.id,
+        senderId: m.senderId || '',
+        text: m.text || '',
+        image: m.image || '',
+        sticker: m.sticker || '',
+        isCall: !!m.isCall,
+        callId: m.callId || '',
+        readBy: rbMap,
+        ts: m.ts || Date.now()
+      };
+    });
+    return {
+      id: c.id,
+      name: c.name || '대화방',
+      isGroup: !!c.isGroup,
+      memberIds: Array.isArray(c.memberIds) ? c.memberIds : [],
+      createdAt: c.createdAt || Date.now(),
+      messages: msgsMap
+    };
+  }
+
+  function stopFirebaseRealtime() {
+    if (fbChatsRef) {
+      try { fbChatsRef.off(); } catch (e) {}
+      fbChatsRef = null;
+    }
+    fbBasePath = '';
+    firebaseReady = false;
+    firebaseSeeded = false;
+    firebaseInitialSnapDone = false;
+  }
+
+  function initFirebaseRealtime() {
+    var code = getSavedEntryCode();
+    if (!code || !FIREBASE_DB_URL || typeof window.firebase === 'undefined') return;
+    var nextPath = 'family_' + code;
+    if (fbChatsRef && fbBasePath === nextPath) return;
+
+    stopFirebaseRealtime();
+    try {
+      if (!window.firebase.apps.length) {
+        window.firebase.initializeApp({ databaseURL: FIREBASE_DB_URL });
+      }
+      fbDb = window.firebase.database();
+      fbBasePath = nextPath;
+      fbChatsRef = fbDb.ref(fbBasePath + '/chats');
+
+      fbChatsRef.on('value', function(snapshot) {
+        var val = snapshot.val();
+        if (!val) {
+          if (!firebaseSeeded) {
+            firebaseSeeded = true;
+            var seedObj = {};
+            var srcChats = (state && Array.isArray(state.chats) && state.chats.length > 0)
+              ? state.chats
+              : createDefaultState().chats;
+            srcChats.forEach(function(c) {
+              if (c && c.id) seedObj[c.id] = serializeChatForFirebase(c);
+            });
+            fbChatsRef.set(seedObj).catch(function() {});
+          }
+          return;
+        }
+
+        var curId = state.currentUserId;
+        var incomingAlert = null;
+        var incomingCallReq = null;
+        var nowTs = Date.now();
+        var parsedChats = [];
+
+        Object.keys(val).forEach(function(cid) {
+          var rawChat = val[cid];
+          if (!rawChat || typeof rawChat !== 'object') return;
+          var chatId = rawChat.id || cid;
+          var memberIds = objToArray(rawChat.memberIds);
+          var msgs = [];
+          if (rawChat.messages && typeof rawChat.messages === 'object') {
+            Object.keys(rawChat.messages).forEach(function(mid) {
+              var m = rawChat.messages[mid];
+              if (!m || typeof m !== 'object') return;
+              var msgObj = {
+                id: m.id || mid,
+                senderId: m.senderId || '',
+                text: m.text || '',
+                image: m.image || '',
+                sticker: m.sticker || '',
+                isCall: !!m.isCall,
+                callId: m.callId || '',
+                readBy: readByToArray(m.readBy, m.senderId),
+                ts: m.ts || 0
+              };
+              msgs.push(msgObj);
+            });
+          }
+          msgs.sort(function(a, b) { return (a.ts || 0) - (b.ts || 0); });
+
+          var isMemberOfChat = (chatId === 'c_family') || (curId && memberIds.indexOf(curId) !== -1);
+          if (curId) {
+            msgs.forEach(function(m) {
+              if (!knownMsgIds[m.id]) {
+                knownMsgIds[m.id] = true;
+                if (firebaseInitialSnapDone && m.senderId !== curId && isMemberOfChat) {
+                  var sMember = (state.members || []).find(function(x) { return x.id === m.senderId; });
+                  var sName = sMember ? sMember.name : '가족';
+                  if (m.isCall && m.callId && (nowTs - (m.ts || 0)) < 90000 && !handledCallIds[m.callId]) {
+                    incomingCallReq = { member: sMember, name: sName, callId: m.callId, chatId: chatId };
+                  } else {
+                    var preview = m.image ? '📷 사진을 보냈어요' : (m.sticker ? '😊 이모티콘을 보냈어요' : (m.isCall ? '📹 영상통화를 시작했어요' : (m.text || '새 메시지')));
+                    incomingAlert = { sender: sName, text: preview };
+                  }
+                }
+              }
+            });
+          }
+
+          parsedChats.push({
+            id: chatId,
+            name: rawChat.name || '대화방',
+            isGroup: !!rawChat.isGroup,
+            memberIds: memberIds,
+            unread: 0,
+            createdAt: rawChat.createdAt || 0,
+            messages: msgs
+          });
+        });
+
+        if (!parsedChats.some(function(c) { return c.id === 'c_family'; })) {
+          parsedChats.push(createDefaultState().chats[0]);
+        }
+
+        parsedChats.sort(function(a, b) {
+          var aLast = a.messages.length ? a.messages[a.messages.length - 1].ts : (a.createdAt || 0);
+          var bLast = b.messages.length ? b.messages[b.messages.length - 1].ts : (b.createdAt || 0);
+          return bLast - aLast;
+        });
+
+        state.chats = parsedChats;
+        firebaseReady = true;
+        firebaseInitialSnapDone = true;
+        initialSyncDone = true;
+        saveStateLocalOnly();
+
+        if (incomingCallReq) {
+          showIncomingCallRing(incomingCallReq.member, incomingCallReq.name, incomingCallReq.callId, incomingCallReq.chatId);
+        } else if (incomingAlert) {
+          triggerIncomingAlert(incomingAlert.sender, incomingAlert.text);
+        }
+
+        if (activeChatId && curId && !document.getElementById('chat-room-overlay').classList.contains('hidden')) {
+          var curChat = state.chats.find(function(c) { return c.id === activeChatId; });
+          if (curChat) markChatAsRead(curChat);
+        }
+        refreshUISafely();
+      }, function(err) {
+        console.warn('Firebase RTDB error:', err && err.message ? err.message : err);
+      });
+    } catch (e) {
+      console.warn('Firebase init error:', e);
+    }
+  }
+
+  function fbSaveChatMeta(chat) {
+    if (!isFirebaseActive() || !chat || !chat.id) return;
+    fbDb.ref(fbBasePath + '/chats/' + chat.id).update({
+      id: chat.id,
+      name: chat.name || '대화방',
+      isGroup: !!chat.isGroup,
+      memberIds: Array.isArray(chat.memberIds) ? chat.memberIds : [],
+      createdAt: chat.createdAt || Date.now()
+    }).catch(function() {});
+  }
+
+  function fbSendMessage(chat, msgObj) {
+    if (!isFirebaseActive() || !chat || !msgObj) return;
+    var rbMap = {};
+    rbMap[msgObj.senderId] = true;
+    var fbMsg = {
+      id: msgObj.id,
+      senderId: msgObj.senderId || '',
+      text: msgObj.text || '',
+      image: msgObj.image || '',
+      sticker: msgObj.sticker || '',
+      isCall: !!msgObj.isCall,
+      callId: msgObj.callId || '',
+      readBy: rbMap,
+      ts: msgObj.ts || Date.now()
+    };
+    fbSaveChatMeta(chat);
+    fbDb.ref(fbBasePath + '/chats/' + chat.id + '/messages/' + msgObj.id).set(fbMsg).catch(function() {});
+  }
+
+  function fbMarkRead(chatId, msgIds, userId) {
+    if (!isFirebaseActive() || !chatId || !userId || !msgIds || !msgIds.length) return;
+    var updates = {};
+    msgIds.forEach(function(mid) {
+      updates[mid + '/readBy/' + userId] = true;
+    });
+    fbDb.ref(fbBasePath + '/chats/' + chatId + '/messages').update(updates).catch(function() {});
+  }
+
+  function fbDeleteMessage(chatId, msgId) {
+    if (!isFirebaseActive() || !chatId || !msgId) return;
+    fbDb.ref(fbBasePath + '/chats/' + chatId + '/messages/' + msgId).remove().catch(function() {});
+  }
+
+  function fbClearChat(chatId) {
+    if (!isFirebaseActive() || !chatId) return;
+    fbDb.ref(fbBasePath + '/chats/' + chatId + '/messages').remove().catch(function() {});
+  }
+
+  function fbDeleteChat(chatId) {
+    if (!isFirebaseActive() || !chatId || chatId === 'c_family') return;
+    fbDb.ref(fbBasePath + '/chats/' + chatId).remove().catch(function() {});
+  }
+
   function initGasUrlFromQuery() {
     try {
       var params = new URLSearchParams(window.location.search);
@@ -1863,7 +2123,7 @@
     var box = document.getElementById('auth-cloud-status');
     if (!box) return;
     if (getGasUrl()) {
-      box.innerHTML = '<span class="cloud-pill">☁️ 구글 드라이브 서버 연결됨 (가족 공유 중)</span>';
+      box.innerHTML = '<span class="cloud-pill">⚡ 실시간 Firebase 채팅 + ☁️ 드라이브 5TB 연결됨</span>';
     } else {
       box.innerHTML = '<span class="cloud-pill offline">📱 단독 모드 (내 폰에만 저장됨)</span>';
     }
@@ -1879,8 +2139,9 @@
     var incomingAlert = null;
     var incomingCallReq = null;
     var nowTs = Date.now();
+    var fbOwnsChats = isFirebaseActive() && firebaseReady;
 
-    if (curId && Array.isArray(remote.chats)) {
+    if (!fbOwnsChats && curId && Array.isArray(remote.chats)) {
       remote.chats.forEach(function(c) {
         var isMemberOfChat = (c.id === 'c_family') || (Array.isArray(c.memberIds) && c.memberIds.indexOf(curId) !== -1);
         (c.messages || []).forEach(function(m) {
@@ -1902,7 +2163,9 @@
     }
 
     state.members = remote.members || [];
-    state.chats = (remote.chats && remote.chats.length > 0) ? remote.chats : createDefaultState().chats;
+    if (!fbOwnsChats) {
+      state.chats = (remote.chats && remote.chats.length > 0) ? remote.chats : createDefaultState().chats;
+    }
     state.notices = remote.notices || [];
     state.polls = remote.polls || [];
     state.photos = remote.photos || [];
@@ -1911,16 +2174,16 @@
     initialSyncDone = true;
     saveStateLocalOnly();
 
-    if (incomingCallReq) {
-      showIncomingCallRing(incomingCallReq.member, incomingCallReq.name, incomingCallReq.callId, incomingCallReq.chatId);
-    } else if (incomingAlert) {
-      triggerIncomingAlert(incomingAlert.sender, incomingAlert.text);
-    }
-
-    // If user is currently inside an open chat room, mark newly arrived messages as read
-    if (activeChatId && curId && !document.getElementById('chat-room-overlay').classList.contains('hidden')) {
-      var curChat = state.chats.find(function(c) { return c.id === activeChatId; });
-      if (curChat) markChatAsRead(curChat);
+    if (!fbOwnsChats) {
+      if (incomingCallReq) {
+        showIncomingCallRing(incomingCallReq.member, incomingCallReq.name, incomingCallReq.callId, incomingCallReq.chatId);
+      } else if (incomingAlert) {
+        triggerIncomingAlert(incomingAlert.sender, incomingAlert.text);
+      }
+      if (activeChatId && curId && !document.getElementById('chat-room-overlay').classList.contains('hidden')) {
+        var curChat = state.chats.find(function(c) { return c.id === activeChatId; });
+        if (curChat) markChatAsRead(curChat);
+      }
     }
     return true;
   }
@@ -2080,7 +2343,7 @@
     if (!getGasUrl()) return;
     function tick() {
       var inChat = !document.getElementById('chat-room-overlay').classList.contains('hidden');
-      var delay = inChat ? 1500 : 3500;
+      var delay = isFirebaseActive() ? 15000 : (inChat ? 1500 : 3500);
       syncTimer = setTimeout(function() {
         if (document.visibilityState === 'visible') {
           syncFromCloud(false, function() { tick(); });
@@ -2649,12 +2912,14 @@
   function enterMainApp(userId) {
     state.currentUserId = userId;
     saveState();
+    initFirebaseRealtime();
     document.getElementById('auth-screen').classList.add('hidden');
     document.getElementById('main-app').classList.remove('hidden');
     switchTab('friends');
   }
 
   function showAuthScreen() {
+    stopFirebaseRealtime();
     state.currentUserId = null;
     saveState();
     activeChatId = null;
@@ -2705,19 +2970,23 @@
 
   function markChatAsRead(chat) {
     if (!chat || !Array.isArray(chat.messages) || !state.currentUserId) return;
-    var changed = false;
+    var newlyReadIds = [];
     chat.messages.forEach(function(m) {
       if (!Array.isArray(m.readBy)) m.readBy = m.senderId ? [m.senderId] : [];
       if (m.senderId && m.readBy.indexOf(m.senderId) === -1) m.readBy.push(m.senderId);
       if (m.readBy.indexOf(state.currentUserId) === -1) {
         m.readBy.push(state.currentUserId);
-        changed = true;
+        newlyReadIds.push(m.id);
       }
     });
-    if (changed) {
+    if (newlyReadIds.length > 0) {
       saveStateLocalOnly();
       updateUnreadBadge();
-      pushActionToCloud('markRead', { chatId: chat.id, userId: state.currentUserId });
+      if (isFirebaseActive()) {
+        fbMarkRead(chat.id, newlyReadIds, state.currentUserId);
+      } else {
+        pushActionToCloud('markRead', { chatId: chat.id, userId: state.currentUserId });
+      }
     }
   }
 
@@ -3146,7 +3415,8 @@
     };
     state.chats.unshift(newChat);
     saveState();
-    pushActionToCloud('createChat', { chat: newChat });
+    if (isFirebaseActive()) fbSaveChatMeta(newChat);
+    else pushActionToCloud('createChat', { chat: newChat });
     switchTab('chats');
     openChatRoom(newChat.id);
   }
@@ -3198,7 +3468,8 @@
         };
         state.chats.unshift(newChat);
         saveState();
-        pushActionToCloud('createChat', { chat: newChat });
+        if (isFirebaseActive()) fbSaveChatMeta(newChat);
+        else pushActionToCloud('createChat', { chat: newChat });
         renderCurrentTab();
         openChatRoom(newChat.id);
       });
@@ -3268,7 +3539,12 @@
             state.photos = state.photos.filter(function(ph) { return ph.url !== msg.image; });
           }
           saveState();
-          pushActionToCloud('deleteMessage', { chatId: chatId, msgId: msgId, imageUrl: msg.image || '' });
+          if (isFirebaseActive()) {
+            fbDeleteMessage(chatId, msgId);
+            if (msg.image) pushActionToCloud('deleteMessage', { chatId: chatId, msgId: msgId, imageUrl: msg.image });
+          } else {
+            pushActionToCloud('deleteMessage', { chatId: chatId, msgId: msgId, imageUrl: msg.image || '' });
+          }
           closeModal();
           renderChatMessages();
           showToast(msg.image ? '사진이 삭제되었습니다.' : '메시지가 삭제되었습니다.');
@@ -3301,7 +3577,8 @@
         if (isMainFamily) {
           chat.messages = [];
           saveState();
-          pushActionToCloud('clearChat', { chatId: cid });
+          if (isFirebaseActive()) fbClearChat(cid);
+          else pushActionToCloud('clearChat', { chatId: cid });
           closeModal();
           renderChatMessages();
           showToast('가족방 대화 내용이 모두 비워졌습니다.');
@@ -3309,7 +3586,8 @@
           state.chats = state.chats.filter(function(c) { return c.id !== cid; });
           activeChatId = null;
           saveState();
-          pushActionToCloud('deleteChat', { chatId: cid });
+          if (isFirebaseActive()) fbDeleteChat(cid);
+          else pushActionToCloud('deleteChat', { chatId: cid });
           closeModal();
           document.getElementById('chat-room-overlay').classList.add('hidden');
           switchTab('chats');
@@ -3389,7 +3667,12 @@
           state.photos = state.photos.filter(function(ph) { return ph.url !== targetMsg.image; });
         }
         saveState();
-        pushActionToCloud('deleteMessage', { chatId: activeChatId, msgId: mid, imageUrl: targetMsg.image || '' });
+        if (isFirebaseActive()) {
+          fbDeleteMessage(activeChatId, mid);
+          if (targetMsg.image) pushActionToCloud('deleteMessage', { chatId: activeChatId, msgId: mid, imageUrl: targetMsg.image });
+        } else {
+          pushActionToCloud('deleteMessage', { chatId: activeChatId, msgId: mid, imageUrl: targetMsg.image || '' });
+        }
         renderChatMessages();
         showToast('사진이 삭제되었습니다.');
       });
@@ -3434,7 +3717,12 @@
       state.photos.unshift(albumPhoto);
     }
     saveState();
-    pushActionToCloud('sendMessage', { chatId: chat.id, message: msgObj, albumPhoto: albumPhoto });
+    if (isFirebaseActive()) {
+      fbSendMessage(chat, msgObj);
+      if (albumPhoto) pushActionToCloud('addPhoto', { photo: albumPhoto });
+    } else {
+      pushActionToCloud('sendMessage', { chatId: chat.id, message: msgObj, albumPhoto: albumPhoto });
+    }
     renderChatMessages();
     if (activeTab === 'chats') renderCurrentTab();
   }
@@ -3842,7 +4130,7 @@
     var isCloudOn = !!getGasUrl();
     html += '<div class="card" style="background:' + (isCloudOn ? '#F4FBF5' : '#FFFDF8') + ';border-color:' + (isCloudOn ? '#C3E6CB' : 'var(--border)') + ';">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
-        '<div style="font-size:14px;font-weight:800;">☁️ 구글 드라이브 서버 (15GB 가족 공유)</div>' +
+        '<div style="font-size:14px;font-weight:800;">⚡ 실시간 Firebase 채팅 + ☁️ 드라이브 5TB</div>' +
         '<span class="cloud-pill ' + (isCloudOn ? '' : 'offline') + '">' + (isCloudOn ? '연결됨' : '미연결') + '</span>' +
       '</div>' +
       '<p style="font-size:12px;color:var(--text-sub);margin-bottom:10px;">' +
@@ -4621,6 +4909,7 @@
         syncFromCloud(false, function(ok, errCode) {
           if (ok) {
             setSavedEntryCode(val);
+            initFirebaseRealtime();
             startCloudPolling();
             proceedAfterCodeVerified();
           } else if (errCode === 'INVALID_CODE') {
@@ -4873,8 +5162,10 @@
 
     var hasCode = !!getSavedEntryCode();
     if (getGasUrl() && hasCode) {
-      syncFromCloud(true);
-      startCloudPolling();
+      syncFromCloud(true, function() {
+        initFirebaseRealtime();
+        startCloudPolling();
+      });
     }
 
     if (hasCode && state.currentUserId && getMember(state.currentUserId)) {
