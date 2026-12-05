@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- okidoki-real-v20-callpush-invite-leave -->
+<!-- okidoki-real-v21-fcm-bg-push -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -15,6 +15,7 @@
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 <style>
   :root {
     --bg: #FFFDF8;
@@ -1926,9 +1927,107 @@
   var inFlightPosts = 0;
   var mutationSeq = 0;
 
-  // ===== Firebase Realtime Database (0.1s Real-time Chat & Video Call Ring) =====
+  // ===== Firebase Realtime Database + FCM Background Push =====
   var FIREBASE_DB_URL = 'https://okidoki-4b1ae-default-rtdb.asia-southeast1.firebasedatabase.app';
+  var FIREBASE_CONFIG = {
+    apiKey: 'AIzaSyCG2vvlsKJ2wQ4FuvWk58hnYrhLBqkeMHk',
+    authDomain: 'okidoki-4b1ae.firebaseapp.com',
+    databaseURL: 'https://okidoki-4b1ae-default-rtdb.asia-southeast1.firebasedatabase.app',
+    projectId: 'okidoki-4b1ae',
+    messagingSenderId: '593440473393',
+    appId: '1:593440473393:web:e82ea07356fdc2cc5b7010'
+  };
+  var FCM_VAPID_KEY = 'BGQLVXR0beOtRBZvxJrxF3m6oFUD4DBHjlvYRepQAO6sC_PvbJ9CTl67lIsvc2npgaHmJJc5fWzNImBQ0NmOwR0';
+  var FCM_TOKEN_STORAGE_KEY = 'okidoki_fcm_token_v21';
   var fbDb = null;
+  var fcmTokenRegistered = false;
+
+  function ensureFirebaseAppInitialized() {
+    if (typeof window.firebase === 'undefined') return false;
+    if (!window.firebase.apps.length) {
+      window.firebase.initializeApp(FIREBASE_CONFIG);
+    }
+    return true;
+  }
+
+  function getSavedFcmToken() {
+    try { return (localStorage.getItem(FCM_TOKEN_STORAGE_KEY) || '').trim(); } catch (e) { return ''; }
+  }
+
+  function sendBackgroundPushRequest(action, payload, callback) {
+    var url = getGasUrl();
+    var code = getSavedEntryCode();
+    if (!url || !code) {
+      if (callback) callback(null);
+      return;
+    }
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: action, code: code, payload: payload })
+    })
+      .then(function(res) { return res.json(); })
+      .then(function(data) { if (callback) callback(data); })
+      .catch(function() { if (callback) callback(null); });
+  }
+
+  function registerFcmPushToken(forcePrompt, callback) {
+    if (!state || !state.currentUserId) {
+      if (callback) callback(false, 'NO_USER');
+      return;
+    }
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+      if (callback) callback(false, 'UNSUPPORTED');
+      return;
+    }
+    if (!ensureFirebaseAppInitialized() || typeof window.firebase.messaging !== 'function') {
+      if (callback) callback(false, 'NO_SDK');
+      return;
+    }
+
+    function proceedWithPermission() {
+      navigator.serviceWorker.register('./sw.js').then(function(reg) {
+        swRegistration = reg;
+        return navigator.serviceWorker.ready;
+      }).then(function(readyReg) {
+        swRegistration = readyReg;
+        var messaging = window.firebase.messaging();
+        return messaging.getToken({
+          vapidKey: FCM_VAPID_KEY,
+          serviceWorkerRegistration: readyReg
+        });
+      }).then(function(token) {
+        if (!token) {
+          if (callback) callback(false, 'NO_TOKEN');
+          return;
+        }
+        try { localStorage.setItem(FCM_TOKEN_STORAGE_KEY, token); } catch (e) {}
+        fcmTokenRegistered = true;
+        sendBackgroundPushRequest('registerFcmToken', {
+          memberId: state.currentUserId,
+          token: token
+        }, function(data) {
+          if (callback) callback(!!(data && data.ok), data && data.error ? data.error : '');
+        });
+      }).catch(function(err) {
+        console.warn('FCM token error:', err);
+        if (callback) callback(false, err && err.message ? err.message : 'ERR');
+      });
+    }
+
+    if (Notification.permission === 'granted') {
+      proceedWithPermission();
+    } else if (forcePrompt && Notification.permission === 'default') {
+      Notification.requestPermission().then(function(res) {
+        if (res === 'granted') proceedWithPermission();
+        else if (callback) callback(false, 'DENIED');
+      }).catch(function() {
+        if (callback) callback(false, 'DENIED');
+      });
+    } else {
+      if (callback) callback(false, Notification.permission);
+    }
+  }
   var fbChatsRef = null;
   var fbCallSignalsRef = null;
   var fbBasePath = '';
@@ -2015,9 +2114,7 @@
 
     stopFirebaseRealtime();
     try {
-      if (!window.firebase.apps.length) {
-        window.firebase.initializeApp({ databaseURL: FIREBASE_DB_URL });
-      }
+      ensureFirebaseAppInitialized();
       fbDb = window.firebase.database();
       fbBasePath = nextPath;
       fbChatsRef = fbDb.ref(fbBasePath + '/chats');
@@ -3050,6 +3147,7 @@
     state.currentUserId = userId;
     saveState();
     initFirebaseRealtime();
+    registerFcmPushToken(false);
     document.getElementById('auth-screen').classList.add('hidden');
     document.getElementById('main-app').classList.remove('hidden');
     switchTab('friends');
@@ -4012,6 +4110,25 @@
     } else {
       pushActionToCloud('sendMessage', { chatId: chat.id, message: msgObj, albumPhoto: albumPhoto });
     }
+    if (!isSystem && getGasUrl()) {
+      var senderMe = getCurrentUser();
+      var sName = senderMe ? senderMe.name : '가족';
+      var previewBody = isCall
+        ? (sName + '님이 영상통화를 걸어왔어요!')
+        : (imageUrl ? '📷 사진을 보냈어요' : (stickerId ? '😊 이모티콘을 보냈어요' : (text || '새 메시지')));
+      sendBackgroundPushRequest('sendPush', {
+        chatId: chat.id,
+        chatName: chat.name || '오키도키',
+        isGroup: !!chat.isGroup,
+        memberIds: getChatParticipantIds(chat),
+        senderId: state.currentUserId,
+        senderName: sName,
+        title: isCall ? '📹 오키도키 영상통화 요청' : ('오키도키 · ' + sName),
+        body: previewBody,
+        isCall: !!isCall,
+        callId: callId || ''
+      });
+    }
     renderChatMessages();
     if (activeTab === 'chats') renderCurrentTab();
   }
@@ -4469,16 +4586,19 @@
     // 2.6. Push Notification & Baby Voice "오키도키" Setting
     var notifOn = getNotifEnabled();
     var permState = ('Notification' in window) ? Notification.permission : 'unsupported';
-    var permLabel = permState === 'granted' ? '상단 알림 허용됨 ✅' : (permState === 'denied' ? '브라우저 알림 차단됨 (설정에서 허용 필요)' : '상단 알림 권한 필요');
+    var hasFcm = !!(fcmTokenRegistered || getSavedFcmToken());
+    var permLabel = permState === 'granted'
+      ? (hasFcm ? '백그라운드 푸시 등록 완료 ✅ (앱 닫혀도 수신)' : '상단 알림 허용됨 · 아래 버튼 눌러 백그라운드 등록')
+      : (permState === 'denied' ? '브라우저 알림 차단됨 (설정에서 허용 필요)' : '상단 알림 권한 필요 (아래 테스트 버튼 클릭)');
     html += '<div class="card">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;">' +
         '<div>' +
-          '<div style="font-size:14px;font-weight:800;">🔔 상단 푸시 알림 & 아기목소리 "오키도키"</div>' +
+          '<div style="font-size:14px;font-weight:800;">🔔 백그라운드 푸시 알림 & 아기목소리</div>' +
           '<div style="font-size:12px;color:var(--text-sub);margin-top:2px;">' + permLabel + '</div>' +
         '</div>' +
         '<button type="button" id="btn-toggle-notif" class="' + (notifOn ? 'btn-primary' : 'btn-outline') + ' btn-sm" style="flex-shrink:0;">' + (notifOn ? '알림 켜짐' : '알림 꺼짐') + '</button>' +
       '</div>' +
-      '<button type="button" id="btn-test-baby-voice" class="btn-secondary btn-sm" style="width:100%;">🔊 상단 알림 + 아기목소리 "오키도키!" 테스트</button>' +
+      '<button type="button" id="btn-test-baby-voice" class="btn-secondary btn-sm" style="width:100%;">🔔 백그라운드 푸시 등록 및 알림 테스트</button>' +
     '</div>';
 
     // 3. Edit My Profile (including YouTube Profile Music)
@@ -4622,8 +4742,8 @@
       notifBtn.addEventListener('click', function() {
         var nextVal = !getNotifEnabled();
         setNotifEnabled(nextVal);
-        if (nextVal && 'Notification' in window && Notification.permission === 'default') {
-          Notification.requestPermission().catch(function() {});
+        if (nextVal) {
+          registerFcmPushToken(true, function() { renderCurrentTab(); });
         }
         showToast(nextVal ? '푸시 알림과 "오키도키" 알림음이 켜졌습니다!' : '알림을 껐습니다.');
         renderCurrentTab();
@@ -4634,26 +4754,19 @@
       testVoiceBtn.addEventListener('click', function() {
         unlockAudioContext();
         playBabyOkidokiSound('오키도키!');
-        if ('Notification' in window) {
-          if (Notification.permission === 'granted') {
-            showTopBarNotification('오키도키 알림 테스트', '스마트폰 상단 알림창과 아기목소리가 정상 작동해요! 🐰🐱', 'okidoki-test-' + Date.now());
-            showToast('🔔 상단 알림창과 "오키도키!" 소리를 보냈어요!');
-          } else if (Notification.permission === 'default') {
-            Notification.requestPermission().then(function(res) {
-              if (res === 'granted') {
-                showTopBarNotification('오키도키 알림 허용 완료', '이제 새 메시지가 오면 상단 알림창에 뜹니다! 🐰🐱', 'okidoki-test-' + Date.now());
-                showToast('✅ 상단 알림이 허용되었습니다!');
-              } else {
-                showToast('상단 알림 권한이 거부되었습니다. 브라우저 설정에서 허용해 주세요.');
-              }
-              renderCurrentTab();
-            }).catch(function() {});
-          } else {
+        showToast('백그라운드 푸시 기기 등록 중...');
+        registerFcmPushToken(true, function(ok, err) {
+          if (ok) {
+            showTopBarNotification('오키도키 백그라운드 푸시 등록 완료', '이제 앱이 닫혀 있어도 메시지와 영상통화 알림이 옵니다! 🐰🐱', 'okidoki-test-' + Date.now());
+            showToast('✅ 백그라운드 푸시 등록 완료! (앱 닫혀도 알림 수신)');
+            renderCurrentTab();
+          } else if (err === 'DENIED' || err === 'denied') {
             showToast('크롬 주소창 왼쪽 자물쇠(권한)에서 알림을 허용해 주세요.');
+          } else {
+            showTopBarNotification('오키도키 알림 테스트', '상단 알림과 아기목소리가 작동해요! (서버 v4 배포 확인)', 'okidoki-test-' + Date.now());
+            showToast('🔔 기기 알림 확인됨 (Apps Script 새 버전 배포 후 백그라운드 완료)');
           }
-        } else {
-          showToast('👶 "오키도키!" 알림음 재생 중');
-        }
+        });
       });
     }
 
