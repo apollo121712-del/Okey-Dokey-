@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- okidoki-real-v19-continuous-call-vibrate -->
+<!-- okidoki-real-v20-callpush-invite-leave -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -689,6 +689,17 @@
     color: var(--text-muted);
     flex-shrink: 0;
     margin-bottom: 2px;
+  }
+  .msg-system-pill {
+    align-self: center;
+    background: rgba(60, 45, 20, 0.09);
+    color: #5E554B;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 13px;
+    border-radius: 999px;
+    text-align: center;
+    max-width: 90%;
   }
   .call-invite-card {
     background: #FFFFFF;
@@ -1477,11 +1488,14 @@
         <h3 id="chat-room-name">대화방</h3>
         <p id="chat-room-sub">참여자</p>
       </div>
-      <button id="btn-chat-videocall" type="button" class="btn-outline btn-sm" style="border-color:#CFE2FF; color:#2B6CB0; background:#F0F7FF;">
+      <button id="btn-chat-videocall" type="button" class="btn-outline btn-sm" style="border-color:#CFE2FF; color:#2B6CB0; background:#F0F7FF; padding:7px 9px;">
         📹 영통
       </button>
-      <button id="btn-delete-chat" type="button" class="btn-outline btn-sm" style="border-color:#FFD6DC; color:#E53E3E; background:#FFF5F5; padding:7px 9px;" title="대화방 삭제">
-        🗑️
+      <button id="btn-invite-chat" type="button" class="btn-outline btn-sm" style="border-color:#FFE2B8; color:#C05621; background:#FFF9EE; padding:7px 9px;" title="가족 초대">
+        ➕ 초대
+      </button>
+      <button id="btn-leave-chat" type="button" class="btn-outline btn-sm" style="border-color:#FFD6DC; color:#E53E3E; background:#FFF5F5; padding:7px 9px;" title="대화방 나가기">
+        🚪
       </button>
     </div>
     <div id="chat-messages"></div>
@@ -1703,38 +1717,51 @@
     } catch (e) {}
   }
 
-  function showTopBarNotification(title, body, tag) {
-    triggerVibratePattern([240, 100, 240, 100, 280]);
+  function showTopBarNotification(title, body, tag, extraOpts) {
+    var vib = (extraOpts && extraOpts.vibrate) ? extraOpts.vibrate : [240, 100, 240, 100, 280];
+    triggerVibratePattern(vib);
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     var opts = {
       body: body || '',
       icon: cachedIconDataUrl || undefined,
-      badge: cachedIconDataUrl || undefined,
-      vibrate: [240, 100, 240, 100, 280],
+      vibrate: vib,
       renotify: true,
       silent: false,
+      requireInteraction: !!(extraOpts && extraOpts.requireInteraction),
       tag: tag || 'okidoki-msg'
     };
+    function fallbackBasicNotif() {
+      try {
+        new Notification(title, { body: body || '', tag: opts.tag });
+      } catch (eFallback) {}
+    }
     try {
       if (swRegistration && swRegistration.showNotification) {
-        swRegistration.showNotification(title, opts);
+        var p1 = swRegistration.showNotification(title, opts);
+        if (p1 && typeof p1.catch === 'function') {
+          p1.catch(function() {
+            swRegistration.showNotification(title, { body: body || '', tag: opts.tag, vibrate: vib, renotify: true }).catch(fallbackBasicNotif);
+          });
+        }
         return;
       }
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.ready.then(function(reg) {
           if (reg && reg.showNotification) {
             swRegistration = reg;
-            reg.showNotification(title, opts);
+            reg.showNotification(title, opts).catch(function() {
+              reg.showNotification(title, { body: body || '', tag: opts.tag, vibrate: vib, renotify: true }).catch(fallbackBasicNotif);
+            });
           } else {
-            try { new Notification(title, opts); } catch (e2) {}
+            fallbackBasicNotif();
           }
-        }).catch(function() {
-          try { new Notification(title, opts); } catch (e3) {}
-        });
+        }).catch(fallbackBasicNotif);
         return;
       }
-      new Notification(title, opts);
-    } catch (e) {}
+      fallbackBasicNotif();
+    } catch (e) {
+      fallbackBasicNotif();
+    }
   }
 
   function triggerIncomingAlert(senderName, previewText) {
@@ -1784,7 +1811,11 @@
 
     playBabyOkidokiSound('오키도키! 영상통화가 왔어요');
     triggerVibratePattern([500, 200, 500, 200, 500]);
-    showTopBarNotification('📹 오키도키 영상통화 요청', incomingCallData.callerName + '님이 영상통화를 걸어왔어요!', 'okidoki-call-' + callId);
+    showToast('📹 ' + incomingCallData.callerName + '님이 영상통화를 걸어왔어요!');
+    showTopBarNotification('📹 오키도키 영상통화 요청', incomingCallData.callerName + '님이 영상통화를 걸어왔어요!', 'okidoki-call-' + callId, {
+      requireInteraction: true,
+      vibrate: [500, 200, 500, 200, 500]
+    });
 
     clearInterval(incomingRingTimer);
     var ringCount = 0;
@@ -1899,6 +1930,7 @@
   var FIREBASE_DB_URL = 'https://okidoki-4b1ae-default-rtdb.asia-southeast1.firebasedatabase.app';
   var fbDb = null;
   var fbChatsRef = null;
+  var fbCallSignalsRef = null;
   var fbBasePath = '';
   var firebaseReady = false;
   var firebaseSeeded = false;
@@ -1944,6 +1976,7 @@
         image: m.image || '',
         sticker: m.sticker || '',
         isCall: !!m.isCall,
+        isSystem: !!m.isSystem,
         callId: m.callId || '',
         readBy: rbMap,
         ts: m.ts || Date.now()
@@ -1963,6 +1996,10 @@
     if (fbChatsRef) {
       try { fbChatsRef.off(); } catch (e) {}
       fbChatsRef = null;
+    }
+    if (fbCallSignalsRef) {
+      try { fbCallSignalsRef.off(); } catch (e) {}
+      fbCallSignalsRef = null;
     }
     fbBasePath = '';
     firebaseReady = false;
@@ -1984,6 +2021,19 @@
       fbDb = window.firebase.database();
       fbBasePath = nextPath;
       fbChatsRef = fbDb.ref(fbBasePath + '/chats');
+      fbCallSignalsRef = fbDb.ref(fbBasePath + '/callSignals');
+      fbCallSignalsRef.limitToLast(5).on('child_added', function(sigSnap) {
+        var sig = sigSnap.val();
+        if (!sig || !sig.callId || handledCallIds[sig.callId]) return;
+        var curId = state.currentUserId;
+        if (!curId || sig.callerId === curId) return;
+        if (Math.abs(Date.now() - (sig.ts || 0)) > 90000) return;
+        var sigMembers = objToArray(sig.memberIds);
+        var isTarget = (sig.chatId === 'c_family') || (sigMembers.indexOf(curId) !== -1);
+        if (!isTarget) return;
+        var callerObj = getMember(sig.callerId) || { name: sig.callerName || '가족', emoji: sig.callerEmoji || '📹', photo: sig.callerPhoto || '' };
+        showIncomingCallRing(callerObj, sig.callerName || callerObj.name || '가족', sig.callId, sig.chatId || '');
+      });
 
       fbChatsRef.on('value', function(snapshot) {
         var val = snapshot.val();
@@ -2025,6 +2075,7 @@
                 image: m.image || '',
                 sticker: m.sticker || '',
                 isCall: !!m.isCall,
+                isSystem: !!m.isSystem,
                 callId: m.callId || '',
                 readBy: readByToArray(m.readBy, m.senderId),
                 ts: m.ts || 0
@@ -2037,17 +2088,17 @@
           var isMemberOfChat = (chatId === 'c_family') || (curId && memberIds.indexOf(curId) !== -1);
           if (curId) {
             msgs.forEach(function(m) {
-              if (!knownMsgIds[m.id]) {
-                knownMsgIds[m.id] = true;
-                if (firebaseInitialSnapDone && m.senderId !== curId && isMemberOfChat) {
-                  var sMember = (state.members || []).find(function(x) { return x.id === m.senderId; });
-                  var sName = sMember ? sMember.name : '가족';
-                  if (m.isCall && m.callId && (nowTs - (m.ts || 0)) < 90000 && !handledCallIds[m.callId]) {
-                    incomingCallReq = { member: sMember, name: sName, callId: m.callId, chatId: chatId };
-                  } else {
-                    var preview = m.image ? '📷 사진을 보냈어요' : (m.sticker ? '😊 이모티콘을 보냈어요' : (m.isCall ? '📹 영상통화를 시작했어요' : (m.text || '새 메시지')));
-                    incomingAlert = { sender: sName, text: preview };
-                  }
+              var isNewMsg = !knownMsgIds[m.id];
+              if (isNewMsg) knownMsgIds[m.id] = true;
+              if (m.senderId !== curId && isMemberOfChat && !m.isSystem) {
+                var sMember = (state.members || []).find(function(x) { return x.id === m.senderId; });
+                var sName = sMember ? sMember.name : '가족';
+                var isFreshCall = m.isCall && m.callId && Math.abs(nowTs - (m.ts || 0)) < 90000 && !handledCallIds[m.callId];
+                if (isFreshCall) {
+                  incomingCallReq = { member: sMember, name: sName, callId: m.callId, chatId: chatId };
+                } else if (isNewMsg && firebaseInitialSnapDone) {
+                  var preview = m.image ? '📷 사진을 보냈어요' : (m.sticker ? '😊 이모티콘을 보냈어요' : (m.isCall ? '📹 영상통화를 시작했어요' : (m.text || '새 메시지')));
+                  incomingAlert = { sender: sName, text: preview };
                 }
               }
             });
@@ -2121,6 +2172,7 @@
       image: msgObj.image || '',
       sticker: msgObj.sticker || '',
       isCall: !!msgObj.isCall,
+      isSystem: !!msgObj.isSystem,
       callId: msgObj.callId || '',
       readBy: rbMap,
       ts: msgObj.ts || Date.now()
@@ -2151,6 +2203,22 @@
   function fbDeleteChat(chatId) {
     if (!isFirebaseActive() || !chatId || chatId === 'c_family') return;
     fbDb.ref(fbBasePath + '/chats/' + chatId).remove().catch(function() {});
+  }
+
+  function fbPushCallSignal(chat, callId) {
+    if (!isFirebaseActive() || !chat || !callId) return;
+    var me = getCurrentUser();
+    var payload = {
+      callId: callId,
+      chatId: chat.id,
+      callerId: state.currentUserId || '',
+      callerName: me ? me.name : '가족',
+      callerEmoji: (me && me.emoji) ? me.emoji : '📹',
+      callerPhoto: (me && me.photo) ? me.photo : '',
+      memberIds: Array.isArray(chat.memberIds) ? chat.memberIds : [],
+      ts: Date.now()
+    };
+    fbDb.ref(fbBasePath + '/callSignals/' + callId).set(payload).catch(function() {});
   }
 
   function initGasUrlFromQuery() {
@@ -3031,6 +3099,7 @@
   function getChatUnreadCount(chat) {
     if (!chat || !Array.isArray(chat.messages) || !state.currentUserId) return 0;
     return chat.messages.filter(function(m) {
+      if (m.isSystem) return false;
       if (m.senderId === state.currentUserId) return false;
       var rb = Array.isArray(m.readBy) ? m.readBy : [m.senderId];
       return rb.indexOf(state.currentUserId) === -1;
@@ -3635,28 +3704,101 @@
     });
   }
 
-  function openDeleteChatModal() {
+  function openInviteChatModal() {
     var chat = state.chats.find(function(c) { return c.id === activeChatId; });
     if (!chat) return;
-    var isMainFamily = chat.id === 'c_family';
-    var html = '<div class="modal-backdrop center" id="modal-bg"><div class="modal-box">' +
-      '<div class="modal-head"><h3>' + (isMainFamily ? '가족방 대화 비우기' : '대화방 삭제하기') + '</h3><button type="button" id="btn-close-modal" style="font-size:20px;">✕</button></div>' +
-      '<div class="danger-banner">' +
-        (isMainFamily
-          ? '기본 가족방의 <b>모든 대화 기록을 삭제</b>하시겠습니까? (대화방 자체는 유지되며 내용만 깨끗하게 비워집니다.)'
-          : '<b>' + escHtml(chat.name) + '</b> 대화방을 완전히 삭제하시겠습니까? 방 안의 모든 대화 내용이 함께 지워집니다.') +
+    if (chat.id === 'c_family') {
+      showToast('오키도키 가족방은 모든 가족이 자동으로 참여됩니다.');
+      return;
+    }
+    var curIds = Array.isArray(chat.memberIds) ? chat.memberIds : [];
+    var currentNames = curIds.map(function(id) { return getMemberDisplayName(id); }).join(', ');
+    var candidates = state.members.filter(function(m) { return curIds.indexOf(m.id) === -1; });
+    if (candidates.length === 0) {
+      showToast('이미 모든 가족이 이 대화방에 참여 중입니다.');
+      return;
+    }
+
+    var html = '<div class="modal-backdrop" id="modal-bg"><div class="modal-sheet">' +
+      '<div class="modal-head"><h3>대화방에 가족 초대하기</h3><button type="button" id="btn-close-modal" style="font-size:20px;">✕</button></div>' +
+      '<div class="info-banner" style="margin-bottom:10px;">현재 참여자 (' + curIds.length + '명): <b>' + escHtml(currentNames) + '</b></div>' +
+      '<div class="field-label">초대할 가족 선택</div>' +
+      '<div style="max-height:240px;overflow-y:auto;border:1px solid var(--border);border-radius:12px;padding:8px;margin-bottom:14px;">' +
+      candidates.map(function(m) {
+        return '<label style="display:flex;align-items:center;gap:10px;padding:8px 4px;cursor:pointer;">' +
+          '<input type="checkbox" value="' + m.id + '" class="chk-invite-member" style="width:18px;height:18px;">' +
+          '<span>' + escHtml((m.emoji || '😊') + ' ' + m.name) + '</span>' +
+        '</label>';
+      }).join('') +
       '</div>' +
-      '<div class="row-gap">' +
-        '<button type="button" class="btn-secondary" id="btn-cancel-del-chat" style="flex:1;">취소</button>' +
-        '<button type="button" class="btn-danger-solid" id="btn-confirm-del-chat" style="flex:1;">' + (isMainFamily ? '대화 비우기' : '대화방 삭제') + '</button>' +
-      '</div>' +
+      '<button type="button" class="btn-primary" id="btn-confirm-invite-chat">선택한 가족 초대하기</button>' +
     '</div></div>';
 
     showModal(html, function() {
-      document.getElementById('btn-cancel-del-chat').addEventListener('click', closeModal);
-      document.getElementById('btn-confirm-del-chat').addEventListener('click', function() {
-        var cid = chat.id;
-        if (isMainFamily) {
+      document.getElementById('btn-confirm-invite-chat').addEventListener('click', function() {
+        var selected = Array.prototype.slice.call(document.querySelectorAll('.chk-invite-member:checked')).map(function(c) { return c.value; });
+        if (selected.length === 0) {
+          showToast('초대할 가족을 1명 이상 선택해 주세요.');
+          return;
+        }
+        var nextIds = curIds.slice();
+        selected.forEach(function(uid) {
+          if (nextIds.indexOf(uid) === -1) nextIds.push(uid);
+        });
+        chat.memberIds = nextIds;
+        if (!chat.isGroup && chat.memberIds.length > 2) {
+          chat.isGroup = true;
+          var allNames = chat.memberIds.map(function(id) { var m = getMember(id); return m ? m.name : ''; }).filter(Boolean);
+          chat.name = allNames.length > 3 ? (allNames.slice(0, 3).join(', ') + ' 외 ' + (allNames.length - 3) + '명') : allNames.join(', ');
+        }
+
+        var me = getCurrentUser();
+        var invitedNames = selected.map(function(id) { return getMemberDisplayName(id); }).join(', ');
+        saveState();
+        if (isFirebaseActive()) fbSaveChatMeta(chat);
+        sendChatMessage((me ? me.name : '가족') + '님이 ' + invitedNames + '님을 대화방에 초대했습니다.', '', false, '', '', true);
+
+        document.getElementById('chat-room-name').textContent = chat.name;
+        document.getElementById('chat-room-sub').textContent = '참여자 ' + getChatParticipantIds(chat).length + '명';
+        closeModal();
+        showToast(invitedNames + '님을 초대했습니다!');
+      });
+    });
+  }
+
+  function openLeaveChatModal() {
+    var chat = state.chats.find(function(c) { return c.id === activeChatId; });
+    if (!chat) return;
+    var isMainFamily = chat.id === 'c_family';
+
+    var html = '<div class="modal-backdrop center" id="modal-bg"><div class="modal-box">' +
+      '<div class="modal-head"><h3>' + (isMainFamily ? '가족방 관리' : '대화방 나가기') + '</h3><button type="button" id="btn-close-modal" style="font-size:20px;">✕</button></div>';
+
+    if (isMainFamily) {
+      html += '<div class="info-banner">기본 <b>오키도키 가족방</b>은 모든 가족의 공용 방이므로 나갈 수 없습니다. 아래 버튼으로 대화 기록만 비울 수 있습니다.</div>' +
+        '<div class="row-gap">' +
+          '<button type="button" class="btn-secondary" id="btn-cancel-leave-chat" style="flex:1;">취소</button>' +
+          '<button type="button" class="btn-danger-solid" id="btn-confirm-clear-family" style="flex:1;">대화 비우기</button>' +
+        '</div>';
+    } else {
+      html += '<div class="info-banner"><b>' + escHtml(document.getElementById('chat-room-name').textContent) + '</b> 대화방에서 나가시겠습니까?<br><span style="font-size:12px;">나간 뒤에는 내 대화 목록에서 사라지며, 다시 초대받기 전까지 입장할 수 없습니다.</span></div>' +
+        '<div class="row-gap" style="margin-bottom:12px;">' +
+          '<button type="button" class="btn-secondary" id="btn-cancel-leave-chat" style="flex:1;">취소</button>' +
+          '<button type="button" class="btn-primary" id="btn-confirm-leave-chat" style="flex:1;background:#E53E3E;">🚪 나가기</button>' +
+        '</div>' +
+        '<div style="border-top:1px dashed var(--border);padding-top:10px;text-align:center;">' +
+          '<button type="button" class="btn-outline btn-sm" id="btn-confirm-del-chat" style="color:#E53E3E;border-color:#FFD6DC;width:100%;">🗑️ 모든 참여자 대화방 완전 삭제</button>' +
+        '</div>';
+    }
+    html += '</div></div>';
+
+    showModal(html, function() {
+      document.getElementById('btn-cancel-leave-chat').addEventListener('click', closeModal);
+
+      var clearBtn = document.getElementById('btn-confirm-clear-family');
+      if (clearBtn) {
+        clearBtn.addEventListener('click', function() {
+          var cid = chat.id;
           chat.messages = [];
           saveState();
           if (isFirebaseActive()) fbClearChat(cid);
@@ -3664,7 +3806,61 @@
           closeModal();
           renderChatMessages();
           showToast('가족방 대화 내용이 모두 비워졌습니다.');
-        } else {
+        });
+      }
+
+      var leaveBtn = document.getElementById('btn-confirm-leave-chat');
+      if (leaveBtn) {
+        leaveBtn.addEventListener('click', function() {
+          var cid = chat.id;
+          var me = getCurrentUser();
+          var myId = state.currentUserId;
+          var remaining = (Array.isArray(chat.memberIds) ? chat.memberIds : []).filter(function(id) { return id !== myId; });
+
+          if (remaining.length === 0) {
+            state.chats = state.chats.filter(function(c) { return c.id !== cid; });
+            activeChatId = null;
+            saveState();
+            if (isFirebaseActive()) fbDeleteChat(cid);
+            else pushActionToCloud('deleteChat', { chatId: cid });
+          } else {
+            chat.memberIds = remaining;
+            var sysMsg = {
+              id: 'msg_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+              senderId: myId,
+              text: (me ? me.name : '가족') + '님이 대화방을 나갔습니다.',
+              image: '',
+              sticker: '',
+              isCall: false,
+              isSystem: true,
+              callId: '',
+              readBy: [myId],
+              ts: Date.now()
+            };
+            knownMsgIds[sysMsg.id] = true;
+            chat.messages.push(sysMsg);
+            activeChatId = null;
+            saveState();
+            if (isFirebaseActive()) {
+              fbSendMessage(chat, sysMsg);
+              fbSaveChatMeta(chat);
+            } else {
+              pushActionToCloud('sendMessage', { chatId: cid, message: sysMsg, albumPhoto: null });
+            }
+          }
+
+          closeModal();
+          document.getElementById('chat-room-overlay').classList.add('hidden');
+          switchTab('chats');
+          showToast('대화방에서 나갔습니다.');
+        });
+      }
+
+      var delBtn = document.getElementById('btn-confirm-del-chat');
+      if (delBtn) {
+        delBtn.addEventListener('click', function() {
+          if (!confirm('모든 참여자의 대화방과 대화 내용이 완전히 삭제됩니다. 정말 삭제할까요?')) return;
+          var cid = chat.id;
           state.chats = state.chats.filter(function(c) { return c.id !== cid; });
           activeChatId = null;
           saveState();
@@ -3673,9 +3869,9 @@
           closeModal();
           document.getElementById('chat-room-overlay').classList.add('hidden');
           switchTab('chats');
-          showToast('대화방이 삭제되었습니다.');
-        }
-      });
+          showToast('대화방이 완전히 삭제되었습니다.');
+        });
+      }
     });
   }
 
@@ -3683,6 +3879,12 @@
     var chat = state.chats.find(function(c) { return c.id === activeChatId; });
     var box = document.getElementById('chat-messages');
     if (!chat || !box) return;
+
+    var liveParticipants = getChatParticipantIds(chat);
+    var subEl = document.getElementById('chat-room-sub');
+    if (subEl) subEl.textContent = '참여자 ' + liveParticipants.length + '명';
+    var nameEl = document.getElementById('chat-room-name');
+    if (nameEl && chat.isGroup) nameEl.textContent = chat.name;
 
     if (chat.messages.length === 0) {
       box.innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:13px;margin-top:40px;">첫 메시지를 보내보세요! 😊<br><span style="font-size:11.5px;">(말풍선이나 사진을 누르면 읽은 사람 확인 및 삭제 가능)</span></div>';
@@ -3693,6 +3895,9 @@
     var me = getCurrentUser();
 
     box.innerHTML = chat.messages.map(function(msg) {
+      if (msg.isSystem) {
+        return '<div class="msg-system-pill">' + escHtml(msg.text) + '</div>';
+      }
       var isMe = msg.senderId === state.currentUserId;
       var canDel = isMe || (me && me.role === 'admin');
       var sender = getMember(msg.senderId);
@@ -3769,7 +3974,7 @@
     box.scrollTop = box.scrollHeight;
   }
 
-  function sendChatMessage(text, imageUrl, isCall, stickerId, callId) {
+  function sendChatMessage(text, imageUrl, isCall, stickerId, callId, isSystem) {
     var chat = state.chats.find(function(c) { return c.id === activeChatId; });
     if (!chat) return;
     var msgObj = {
@@ -3779,6 +3984,7 @@
       image: imageUrl || '',
       sticker: stickerId || '',
       isCall: !!isCall,
+      isSystem: !!isSystem,
       callId: callId || '',
       readBy: [state.currentUserId],
       ts: Date.now()
@@ -3801,6 +4007,7 @@
     saveState();
     if (isFirebaseActive()) {
       fbSendMessage(chat, msgObj);
+      if (isCall && callId) fbPushCallSignal(chat, callId);
       if (albumPhoto) pushActionToCloud('addPhoto', { photo: albumPhoto });
     } else {
       pushActionToCloud('sendMessage', { chatId: chat.id, message: msgObj, albumPhoto: albumPhoto });
@@ -5316,7 +5523,8 @@
       if (activeTab === 'chats') renderCurrentTab();
     });
 
-    document.getElementById('btn-delete-chat').addEventListener('click', openDeleteChatModal);
+    document.getElementById('btn-invite-chat').addEventListener('click', openInviteChatModal);
+    document.getElementById('btn-leave-chat').addEventListener('click', openLeaveChatModal);
 
     document.getElementById('btn-toggle-sticker').addEventListener('click', function() {
       var tray = document.getElementById('sticker-tray');
