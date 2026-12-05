@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- okidoki-real-v13.1-profile-photo-zoom -->
+<!-- okidoki-real-v13.2-videocall-pip-webrtc -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -12,6 +12,7 @@
 <link id="dynamic-favicon" rel="icon" type="image/png" href="">
 <link id="dynamic-apple-icon" rel="apple-touch-icon" href="">
 <link id="dynamic-manifest" rel="manifest" href="">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   :root {
     --bg: #FFFDF8;
@@ -857,24 +858,108 @@
     overflow: hidden;
     background: radial-gradient(circle at center, #332E2A 0%, #171615 100%);
   }
-  #vc-remote-video {
+  #vc-main-video {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
+    z-index: 1;
+    background: #141312;
   }
-  #vc-local-video {
+  #vc-top-hud {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    z-index: 4;
+    background: rgba(20, 19, 18, 0.62);
+    backdrop-filter: blur(6px);
+    padding: 6px 12px;
+    border-radius: 999px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    max-width: 60%;
+  }
+  #vc-top-hud-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #vc-top-hud-timer {
+    color: #FFD166;
+    flex-shrink: 0;
+  }
+  #vc-pip-box {
     position: absolute;
     top: 16px;
     right: 16px;
-    width: 104px;
-    height: 144px;
-    border-radius: 14px;
-    object-fit: cover;
-    border: 2px solid rgba(255,255,255,0.5);
+    width: 112px;
+    height: 156px;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 2.5px solid rgba(255,255,255,0.75);
     background: #2C2A28;
-    z-index: 3;
+    z-index: 5;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #vc-pip-box:active { cursor: grabbing; }
+  #vc-pip-video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    pointer-events: none;
+  }
+  #vc-pip-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #2C2A28;
+    color: #DDD;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-align: center;
+    padding: 6px;
+    gap: 4px;
+    pointer-events: none;
+  }
+  .vc-pip-label {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    background: rgba(0, 0, 0, 0.58);
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    pointer-events: none;
+  }
+  .vc-pip-swap-hint {
+    position: absolute;
+    right: 6px;
+    top: 6px;
+    background: rgba(0, 0, 0, 0.52);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
   }
   .vc-sim-info {
     position: relative;
@@ -885,18 +970,18 @@
   .vc-controls {
     flex-shrink: 0;
     background: rgba(20, 19, 18, 0.92);
-    padding: 16px 20px calc(var(--bottom-pad) + 18px);
+    padding: 14px 12px calc(var(--bottom-pad) + 16px);
     display: flex;
     justify-content: space-around;
     align-items: center;
   }
   .vc-btn {
-    width: 54px;
-    height: 54px;
+    width: 50px;
+    height: 50px;
     border-radius: 50%;
     background: rgba(255,255,255,0.16);
     color: #fff;
-    font-size: 22px;
+    font-size: 20px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1286,20 +1371,34 @@
 
   <!-- VIDEO CALL OVERLAY -->
   <div id="video-call-overlay" class="hidden">
-    <div class="vc-stage">
-      <video id="vc-remote-video" autoplay playsinline></video>
-      <video id="vc-local-video" autoplay playsinline muted class="hidden"></video>
+    <div class="vc-stage" id="vc-stage">
+      <video id="vc-main-video" autoplay playsinline class="hidden"></video>
+      <div id="vc-top-hud" class="hidden">
+        <span id="vc-top-hud-title">영상통화</span>
+        <span id="vc-top-hud-timer">00:00</span>
+      </div>
+      <div id="vc-pip-box" title="드래그해 이동 · 터치해 큰 화면과 전환">
+        <video id="vc-pip-video" autoplay playsinline muted></video>
+        <div id="vc-pip-placeholder" class="hidden">
+          <span style="font-size:26px;" id="vc-pip-emoji">🐰</span>
+          <span id="vc-pip-placeholder-text">대기 중</span>
+        </div>
+        <span id="vc-pip-label" class="vc-pip-label">나</span>
+        <span class="vc-pip-swap-hint">⇄</span>
+      </div>
       <div class="vc-sim-info" id="vc-sim-info">
         <div style="font-size:56px; margin-bottom:10px;" id="vc-avatar">🐰🐱</div>
         <h2 id="vc-title" style="font-size:21px; font-weight:800;">오키도키 영상통화</h2>
         <p id="vc-status" style="font-size:13.5px; color:#DDD; margin-top:6px;">연결 중...</p>
         <p id="vc-timer" style="font-size:15px; font-weight:700; color:#FFD166; margin-top:8px;">00:00</p>
+        <p style="font-size:11.5px; color:rgba(255,255,255,0.6); margin-top:14px;">작은 화면을 드래그해 이동하거나 터치해 전환할 수 있어요</p>
       </div>
     </div>
     <div class="vc-controls">
       <button id="btn-vc-mic" type="button" class="vc-btn" title="마이크">🎤</button>
       <button id="btn-vc-cam" type="button" class="vc-btn" title="카메라">📹</button>
-      <button id="btn-vc-flip" type="button" class="vc-btn" title="카메라 전환">🔄</button>
+      <button id="btn-vc-swap" type="button" class="vc-btn" title="큰창·작은창 바꾸기">⇄</button>
+      <button id="btn-vc-flip" type="button" class="vc-btn" title="전·후면 카메라 전환">🔄</button>
       <button id="btn-vc-end" type="button" class="vc-btn hangup" title="통화 종료">📞</button>
     </div>
   </div>
@@ -1811,6 +1910,11 @@
   var vcMicOn = true;
   var vcCamOn = true;
   var vcFacing = 'user';
+  var vcRemoteStream = null;
+  var vcPeer = null;
+  var vcActiveCall = null;
+  var vcSwapped = false;
+  var vcCallEmoji = '🐰🐱';
   var isComposing = false;
 
   // Extract YouTube Video ID from standard, mobile, music, shorts, youtu.be URLs
@@ -2659,8 +2763,16 @@
       });
       var vcBtn = document.getElementById('btn-detail-vc');
       if (vcBtn) vcBtn.addEventListener('click', function() {
+        if (m.id === state.currentUserId) {
+          showToast('본인과는 영상통화를 할 수 없어요.');
+          return;
+        }
         closeModal();
-        startVideoCall(m.name + '님과 영상통화', m.emoji || '😊');
+        openOrCreateDirectChat(m.id);
+        var me = getCurrentUser();
+        var cid = 'okidoki-' + Date.now() + '-' + Math.floor(Math.random() * 10000);
+        sendChatMessage((me ? me.name : '가족') + '님이 영상통화를 시작했습니다.', '', true, '', cid);
+        startVideoCall(m.name + '님과 영상통화', m.emoji || '😊', { mode: 'host', callId: cid });
       });
     });
   }
@@ -2928,7 +3040,7 @@
         body = '<div class="call-invite-card" data-msg-id="' + msg.id + '">' +
           '<div style="font-weight:800;font-size:14px;">📹 영상통화가 시작되었어요</div>' +
           '<div style="font-size:12.5px;color:var(--text-sub);">' + escHtml(msg.text) + '</div>' +
-          '<button type="button" class="btn-primary btn-sm btn-join-vc" style="background:#4B8DF8;">영상통화 참여하기</button>' +
+          '<button type="button" class="btn-primary btn-sm btn-join-vc" data-call-id="' + escHtml(msg.callId || '') + '" style="background:#4B8DF8;">영상통화 참여하기</button>' +
         '</div>';
       } else if (msg.sticker) {
         body = '<div data-msg-id="' + msg.id + '">' + renderStickerCardHtml(msg.sticker) + '</div>';
@@ -2954,7 +3066,8 @@
     box.querySelectorAll('.btn-join-vc').forEach(function(btn) {
       btn.addEventListener('click', function(e) {
         e.stopPropagation();
-        startVideoCall(document.getElementById('chat-room-name').textContent, '📹');
+        var cid = btn.getAttribute('data-call-id') || '';
+        startVideoCall(document.getElementById('chat-room-name').textContent, '📹', cid ? { mode: 'guest', callId: cid } : null);
       });
     });
 
@@ -2967,7 +3080,7 @@
     box.scrollTop = box.scrollHeight;
   }
 
-  function sendChatMessage(text, imageUrl, isCall, stickerId) {
+  function sendChatMessage(text, imageUrl, isCall, stickerId, callId) {
     var chat = state.chats.find(function(c) { return c.id === activeChatId; });
     if (!chat) return;
     var msgObj = {
@@ -2977,6 +3090,7 @@
       image: imageUrl || '',
       sticker: stickerId || '',
       isCall: !!isCall,
+      callId: callId || '',
       readBy: [state.currentUserId],
       ts: Date.now()
     };
@@ -3787,12 +3901,236 @@
     if (img) img.src = '';
   }
 
-  function startVideoCall(title, emoji) {
+  function setVideoElementStream(videoEl, stream, isLocal) {
+    if (!videoEl) return;
+    videoEl.muted = !!isLocal;
+    videoEl.style.transform = (isLocal && vcFacing === 'user') ? 'scaleX(-1)' : 'none';
+    if (stream) {
+      if (videoEl.srcObject !== stream) {
+        videoEl.srcObject = stream;
+      }
+      var p = videoEl.play();
+      if (p && p.catch) p.catch(function() {});
+    } else {
+      videoEl.srcObject = null;
+    }
+  }
+
+  function applyVideoStreamsToLayout() {
+    var mainVid = document.getElementById('vc-main-video');
+    var pipVid = document.getElementById('vc-pip-video');
+    var pipPlaceholder = document.getElementById('vc-pip-placeholder');
+    var pipPlaceholderText = document.getElementById('vc-pip-placeholder-text');
+    var pipEmoji = document.getElementById('vc-pip-emoji');
+    var pipLabel = document.getElementById('vc-pip-label');
+    var simInfo = document.getElementById('vc-sim-info');
+    var topHud = document.getElementById('vc-top-hud');
+
+    // Default (vcSwapped === false): Big = Remote, Small = Local
+    // Swapped (vcSwapped === true):  Big = Local,  Small = Remote
+    var mainStream = vcSwapped ? vcStream : vcRemoteStream;
+    var mainIsLocal = vcSwapped;
+    var pipStream = vcSwapped ? vcRemoteStream : vcStream;
+    var pipIsLocal = !vcSwapped;
+
+    setVideoElementStream(mainVid, mainStream, mainIsLocal);
+    if (mainStream) {
+      mainVid.classList.remove('hidden');
+      if (simInfo) simInfo.classList.add('hidden');
+      if (topHud) topHud.classList.remove('hidden');
+    } else {
+      mainVid.classList.add('hidden');
+      if (simInfo) simInfo.classList.remove('hidden');
+      if (topHud) topHud.classList.add('hidden');
+    }
+
+    setVideoElementStream(pipVid, pipStream, pipIsLocal);
+    if (pipLabel) pipLabel.textContent = pipIsLocal ? '나' : '상대방';
+    if (pipStream) {
+      pipVid.classList.remove('hidden');
+      if (pipPlaceholder) pipPlaceholder.classList.add('hidden');
+    } else {
+      pipVid.classList.add('hidden');
+      if (pipPlaceholder) pipPlaceholder.classList.remove('hidden');
+      if (pipEmoji) pipEmoji.textContent = pipIsLocal ? '📷' : (vcCallEmoji || '🐰🐱');
+      if (pipPlaceholderText) pipPlaceholderText.textContent = pipIsLocal ? '내 화면 없음' : '상대방 대기중';
+    }
+  }
+
+  function swapVideoCallScreens() {
+    vcSwapped = !vcSwapped;
+    applyVideoStreamsToLayout();
+    showToast(vcSwapped ? '큰 화면: 내 얼굴 · 작은 화면: 상대방' : '큰 화면: 상대방 · 작은 화면: 내 얼굴');
+  }
+
+  function resetPipPosition() {
+    var pip = document.getElementById('vc-pip-box');
+    if (!pip) return;
+    pip.style.top = '16px';
+    pip.style.right = '16px';
+    pip.style.left = 'auto';
+    pip.style.bottom = 'auto';
+  }
+
+  function initPipDragAndTap() {
+    var pip = document.getElementById('vc-pip-box');
+    var stage = document.getElementById('vc-stage');
+    if (!pip || !stage) return;
+
+    var dragging = false;
+    var moved = false;
+    var startX = 0, startY = 0;
+    var origLeft = 0, origTop = 0;
+
+    pip.addEventListener('pointerdown', function(e) {
+      dragging = true;
+      moved = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      var stageRect = stage.getBoundingClientRect();
+      var pipRect = pip.getBoundingClientRect();
+      origLeft = pipRect.left - stageRect.left;
+      origTop = pipRect.top - stageRect.top;
+      pip.style.left = origLeft + 'px';
+      pip.style.top = origTop + 'px';
+      pip.style.right = 'auto';
+      pip.style.bottom = 'auto';
+      if (pip.setPointerCapture) {
+        try { pip.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+    });
+
+    pip.addEventListener('pointermove', function(e) {
+      if (!dragging) return;
+      var dx = e.clientX - startX;
+      var dy = e.clientY - startY;
+      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
+      if (!moved) return;
+
+      var stageRect = stage.getBoundingClientRect();
+      var pipRect = pip.getBoundingClientRect();
+      var maxLeft = Math.max(8, stageRect.width - pipRect.width - 8);
+      var maxTop = Math.max(8, stageRect.height - pipRect.height - 8);
+      var nextLeft = Math.min(maxLeft, Math.max(8, origLeft + dx));
+      var nextTop = Math.min(maxTop, Math.max(8, origTop + dy));
+      pip.style.left = nextLeft + 'px';
+      pip.style.top = nextTop + 'px';
+    });
+
+    function finishPointer(e) {
+      if (!dragging) return;
+      dragging = false;
+      if (pip.releasePointerCapture) {
+        try { pip.releasePointerCapture(e.pointerId); } catch (err) {}
+      }
+      if (!moved) {
+        swapVideoCallScreens();
+      }
+    }
+
+    pip.addEventListener('pointerup', finishPointer);
+    pip.addEventListener('pointercancel', function() { dragging = false; });
+  }
+
+  function cleanupPeerConnection() {
+    if (vcActiveCall) {
+      try { vcActiveCall.close(); } catch (e) {}
+      vcActiveCall = null;
+    }
+    if (vcPeer) {
+      try { vcPeer.destroy(); } catch (e) {}
+      vcPeer = null;
+    }
+    vcRemoteStream = null;
+  }
+
+  function bindWebRTCCallEvents(call) {
+    var statusEl = document.getElementById('vc-status');
+    call.on('stream', function(remoteStream) {
+      vcRemoteStream = remoteStream;
+      if (statusEl) statusEl.textContent = '상대방과 영상통화 연결됨';
+      applyVideoStreamsToLayout();
+      showToast('상대방 화면이 연결되었습니다!');
+    });
+    call.on('close', function() {
+      vcRemoteStream = null;
+      if (statusEl) statusEl.textContent = '상대방이 통화를 종료했습니다.';
+      applyVideoStreamsToLayout();
+    });
+    call.on('error', function() {
+      if (statusEl) statusEl.textContent = '연결이 불안정합니다. 다시 시도해 주세요.';
+    });
+  }
+
+  function initPeerConnection(opts) {
+    cleanupPeerConnection();
+    var statusEl = document.getElementById('vc-status');
+    if (!opts || !opts.callId) {
+      if (statusEl) statusEl.textContent = '상대방 연결 대기 중...';
+      return;
+    }
+    if (typeof window.Peer === 'undefined') {
+      if (statusEl) statusEl.textContent = '영상통화 모듈 로딩 실패 (네트워크를 확인해 주세요)';
+      return;
+    }
+
+    var peerConfig = {
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun2.l.google.com:19302' }
+        ]
+      }
+    };
+
+    try {
+      if (opts.mode === 'host') {
+        vcPeer = new window.Peer(opts.callId, peerConfig);
+        vcPeer.on('open', function() {
+          if (statusEl) statusEl.textContent = '상대방이 참여하기를 기다리는 중...';
+        });
+        vcPeer.on('call', function(incomingCall) {
+          vcActiveCall = incomingCall;
+          incomingCall.answer(vcStream || undefined);
+          bindWebRTCCallEvents(incomingCall);
+        });
+        vcPeer.on('error', function() {
+          if (statusEl) statusEl.textContent = '연결 대기 중 (상대방이 참여하면 자동 연결됩니다)';
+        });
+      } else {
+        vcPeer = new window.Peer(undefined, peerConfig);
+        vcPeer.on('open', function() {
+          if (statusEl) statusEl.textContent = '상대방 화면에 연결하는 중...';
+          var outgoing = vcPeer.call(opts.callId, vcStream || undefined);
+          if (outgoing) {
+            vcActiveCall = outgoing;
+            bindWebRTCCallEvents(outgoing);
+          }
+        });
+        vcPeer.on('error', function() {
+          if (statusEl) statusEl.textContent = '상대방이 아직 통화방에 없거나 종료된 통화입니다.';
+        });
+      }
+    } catch (e) {
+      if (statusEl) statusEl.textContent = '영상통화 연결 초기화 실패';
+    }
+  }
+
+  function startVideoCall(title, emoji, opts) {
     var ov = document.getElementById('video-call-overlay');
-    document.getElementById('vc-title').textContent = title || '오키도키 영상통화';
-    document.getElementById('vc-avatar').textContent = emoji || '🐰🐱';
+    var cleanTitle = title || '오키도키 영상통화';
+    vcCallEmoji = emoji || '🐰🐱';
+    vcSwapped = false;
+    vcRemoteStream = null;
+
+    document.getElementById('vc-title').textContent = cleanTitle;
+    document.getElementById('vc-top-hud-title').textContent = cleanTitle;
+    document.getElementById('vc-avatar').textContent = vcCallEmoji;
     document.getElementById('vc-status').textContent = '카메라 연결 중...';
     document.getElementById('vc-timer').textContent = '00:00';
+    document.getElementById('vc-top-hud-timer').textContent = '00:00';
+    resetPipPosition();
     ov.classList.remove('hidden');
 
     vcMicOn = true;
@@ -3806,31 +4144,53 @@
       vcSeconds++;
       var m = Math.floor(vcSeconds / 60);
       var s = vcSeconds % 60;
-      document.getElementById('vc-timer').textContent = (m < 10 ? '0' + m : m) + ':' + (s < 10 ? '0' + s : s);
+      var tStr = (m < 10 ? '0' + m : m) + ':' + (s < 10 ? '0' + s : s);
+      document.getElementById('vc-timer').textContent = tStr;
+      document.getElementById('vc-top-hud-timer').textContent = tStr;
     }, 1000);
 
-    openCameraStream();
+    applyVideoStreamsToLayout();
+    openCameraStream(function() {
+      initPeerConnection(opts);
+    });
   }
 
-  function openCameraStream() {
+  function openCameraStream(onReady) {
     stopCameraStream();
-    var localVid = document.getElementById('vc-local-video');
     var statusEl = document.getElementById('vc-status');
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       navigator.mediaDevices.getUserMedia({ video: { facingMode: vcFacing }, audio: true })
         .then(function(stream) {
           vcStream = stream;
-          localVid.srcObject = stream;
-          localVid.classList.remove('hidden');
-          statusEl.textContent = '연결됨 · 앱 내 영상통화 진행 중';
+          vcStream.getAudioTracks().forEach(function(t) { t.enabled = vcMicOn; });
+          vcStream.getVideoTracks().forEach(function(t) { t.enabled = vcCamOn; });
+
+          // If already in an active WebRTC call (e.g., flipped camera), replace outgoing video track
+          if (vcActiveCall && vcActiveCall.peerConnection) {
+            var newVideoTrack = vcStream.getVideoTracks()[0];
+            if (newVideoTrack) {
+              vcActiveCall.peerConnection.getSenders().forEach(function(sender) {
+                if (sender.track && sender.track.kind === 'video') {
+                  sender.replaceTrack(newVideoTrack).catch(function() {});
+                }
+              });
+            }
+          }
+
+          applyVideoStreamsToLayout();
+          if (onReady) onReady(stream);
         })
         .catch(function() {
-          localVid.classList.add('hidden');
-          statusEl.textContent = '시뮬레이션 통화 중 (카메라 권한 없음)';
+          vcStream = null;
+          if (statusEl) statusEl.textContent = '카메라/마이크 권한을 허용해 주세요.';
+          applyVideoStreamsToLayout();
+          if (onReady) onReady(null);
         });
     } else {
-      localVid.classList.add('hidden');
-      statusEl.textContent = '시뮬레이션 통화 중';
+      vcStream = null;
+      if (statusEl) statusEl.textContent = '이 브라우저에서는 카메라를 지원하지 않습니다.';
+      applyVideoStreamsToLayout();
+      if (onReady) onReady(null);
     }
   }
 
@@ -3839,16 +4199,16 @@
       vcStream.getTracks().forEach(function(t) { t.stop(); });
       vcStream = null;
     }
-    var localVid = document.getElementById('vc-local-video');
-    if (localVid) {
-      localVid.srcObject = null;
-      localVid.classList.add('hidden');
-    }
   }
 
   function endVideoCall() {
     clearInterval(vcTimerInt);
+    cleanupPeerConnection();
     stopCameraStream();
+    var mainVid = document.getElementById('vc-main-video');
+    var pipVid = document.getElementById('vc-pip-video');
+    if (mainVid) mainVid.srcObject = null;
+    if (pipVid) pipVid.srcObject = null;
     document.getElementById('video-call-overlay').classList.add('hidden');
     showToast('영상통화가 종료되었습니다.');
   }
@@ -4011,8 +4371,9 @@
     document.getElementById('btn-chat-videocall').addEventListener('click', function() {
       var me = getCurrentUser();
       var rName = document.getElementById('chat-room-name').textContent;
-      sendChatMessage((me ? me.name : '가족') + '님이 영상통화를 시작했습니다.', '', true);
-      startVideoCall(rName, '📹');
+      var cid = 'okidoki-' + Date.now() + '-' + Math.floor(Math.random() * 10000);
+      sendChatMessage((me ? me.name : '가족') + '님이 영상통화를 시작했습니다.', '', true, '', cid);
+      startVideoCall(rName, '📹', { mode: 'host', callId: cid });
     });
 
     document.getElementById('btn-vc-end').addEventListener('click', endVideoCall);
@@ -4039,11 +4400,13 @@
       if (vcStream) vcStream.getVideoTracks().forEach(function(t) { t.enabled = vcCamOn; });
       showToast(vcCamOn ? '카메라 켜짐' : '카메라 꺼짐');
     });
+    document.getElementById('btn-vc-swap').addEventListener('click', swapVideoCallScreens);
     document.getElementById('btn-vc-flip').addEventListener('click', function() {
       vcFacing = vcFacing === 'user' ? 'environment' : 'user';
       openCameraStream();
       showToast('카메라 방향을 전환했습니다.');
     });
+    initPipDragAndTap();
   }
 
   function init() {
