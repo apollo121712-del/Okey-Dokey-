@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- okidoki-real-v21-fcm-bg-push -->
+<!-- okidoki-real-v22-native-push-diag -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -1639,8 +1639,9 @@
   function registerOkidokiServiceWorker() {
     try {
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./sw.js').then(function(reg) {
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function(reg) {
           swRegistration = reg;
+          if (reg && reg.update) reg.update().catch(function() {});
         }).catch(function() {});
       }
     } catch (e) {}
@@ -4127,6 +4128,10 @@
         body: previewBody,
         isCall: !!isCall,
         callId: callId || ''
+      }, function(res) {
+        if (res && !res.ok && res.error) {
+          showToast('⚠️ 푸시 서버 오류: ' + res.error);
+        }
       });
     }
     renderChatMessages();
@@ -4598,7 +4603,10 @@
         '</div>' +
         '<button type="button" id="btn-toggle-notif" class="' + (notifOn ? 'btn-primary' : 'btn-outline') + ' btn-sm" style="flex-shrink:0;">' + (notifOn ? '알림 켜짐' : '알림 꺼짐') + '</button>' +
       '</div>' +
-      '<button type="button" id="btn-test-baby-voice" class="btn-secondary btn-sm" style="width:100%;">🔔 백그라운드 푸시 등록 및 알림 테스트</button>' +
+      '<div class="col-gap">' +
+        '<button type="button" id="btn-test-baby-voice" class="btn-secondary btn-sm" style="width:100%;">🔔 백그라운드 푸시 기기 등록</button>' +
+        '<button type="button" id="btn-test-server-push" class="btn-primary btn-sm" style="width:100%;background:#4B8DF8;">🚀 4초 뒤 서버 푸시 테스트 (누르고 앱 닫기)</button>' +
+      '</div>' +
     '</div>';
 
     // 3. Edit My Profile (including YouTube Profile Music)
@@ -4765,6 +4773,22 @@
           } else {
             showTopBarNotification('오키도키 알림 테스트', '상단 알림과 아기목소리가 작동해요! (서버 v4 배포 확인)', 'okidoki-test-' + Date.now());
             showToast('🔔 기기 알림 확인됨 (Apps Script 새 버전 배포 후 백그라운드 완료)');
+          }
+        });
+      });
+    }
+
+    var testSrvPushBtn = document.getElementById('btn-test-server-push');
+    if (testSrvPushBtn) {
+      testSrvPushBtn.addEventListener('click', function() {
+        showToast('🚀 4초 뒤 서버 푸시가 옵니다! 지금 바로 앱을 닫아보세요.');
+        sendBackgroundPushRequest('testPush', { memberId: me.id, delaySec: 4 }, function(data) {
+          if (!data) {
+            showToast('❌ 서버 응답 없음 (Apps Script 새 버전 배포 확인)');
+          } else if (data.ok && data.sent > 0) {
+            showToast('✅ 서버 푸시 발송 성공! (HTTP ' + (data.status || 200) + ')');
+          } else {
+            showToast('⚠️ 푸시 발송 실패: ' + (data.error || data.detail || ('sent=' + (data.sent || 0))));
           }
         });
       });
